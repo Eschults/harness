@@ -22,14 +22,7 @@ poison_network() {
   export https_proxy="http://127.0.0.1:1"
 }
 
-# Symlinks each of $2.. into $1, resolved to its LAST match on $PATH rather
-# than its first. A delegating wrapper — such as a hosted session's rm
-# stand-in, which guards against stray deletes by running "the next rm on
-# PATH" — sits ahead of the real binary on PATH and works only while that
-# next copy is still reachable; once it is the only copy left, on a PATH
-# stripped down to $1, it has nothing left to delegate to. Taking the last
-# match instead of the first skips every such wrapper and symlinks the
-# binary that still works alone.
+# Resolves each of $2.. to its LAST match on PATH, skipping a delegating wrapper (e.g. a hosted rm stand-in) that needs the rest of PATH to work.
 link_real_bins() {
   local dir=$1 cmd d hit
   shift
