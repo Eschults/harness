@@ -39,14 +39,14 @@ export HARNESS_RELEASE_SRC="file://$default_release_src"
 # Fills $1 with symlinks to every command harness doctor calls, except the
 # ones named after it, for tests that need a tool truly absent from PATH.
 make_bin_without() {
-  local dir=$1 cmd cmd_path
+  local dir=$1 cmd
   shift
-  mkdir -p "$dir"
+  local -a keep=()
   for cmd in bash dirname grep git curl jq mktemp rm cmp sort tail; do
     [[ " $* " == *" $cmd "* ]] && continue
-    cmd_path=$(command -v "$cmd") || continue
-    ln -sf "$cmd_path" "$dir/$cmd"
+    keep+=("$cmd")
   done
+  link_real_bins "$dir" "${keep[@]}"
 }
 
 # Stub gh: routes on the first two args, answers from env vars the caller

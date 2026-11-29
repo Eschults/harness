@@ -247,11 +247,7 @@ echo "✓ a full page whose oldest PR predates the cutoff stops pagination witho
 
 # --- gh missing ---
 no_gh_bin="$scratch/no_gh_bin"
-mkdir -p "$no_gh_bin"
-for cmd in bash dirname grep git jq date sed mktemp cat rm mkdir; do
-  cmd_path=$(command -v "$cmd") || continue
-  ln -sf "$cmd_path" "$no_gh_bin/$cmd"
-done
+link_real_bins "$no_gh_bin" bash dirname grep git jq date sed mktemp cat rm mkdir
 output=$(cd "$repo" && PATH="$no_gh_bin" "$cli" stats 2>&1) && fail "expected a missing gh to fail"
 assert_contains "$output" "gh not found" "missing gh"
 echo "✓ a missing gh fails with the message naming it"

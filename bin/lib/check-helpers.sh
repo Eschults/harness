@@ -21,3 +21,20 @@ poison_network() {
   export http_proxy="http://127.0.0.1:1"
   export https_proxy="http://127.0.0.1:1"
 }
+
+# Resolves each of $2.. to its LAST match on PATH, skipping a delegating wrapper (e.g. a hosted rm stand-in) that needs the rest of PATH to work.
+link_real_bins() {
+  local dir=$1 cmd d hit
+  shift
+  mkdir -p "$dir"
+  local -a path_dirs
+  IFS=: read -ra path_dirs <<< "$PATH"
+  for cmd in "$@"; do
+    hit=
+    for d in "${path_dirs[@]}"; do
+      [ -x "$d/$cmd" ] && [ ! -d "$d/$cmd" ] && hit="$d/$cmd"
+    done
+    [ -n "$hit" ] || continue
+    ln -sf "$hit" "$dir/$cmd"
+  done
+}

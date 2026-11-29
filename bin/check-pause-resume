@@ -106,11 +106,7 @@ echo "✓ harness resume fails, rather than claiming success, when a present HAR
 
 # --- missing gh ---
 no_gh_bin="$scratch/no_gh_bin"
-mkdir -p "$no_gh_bin"
-for cmd in bash git; do
-  cmd_path=$(command -v "$cmd") || continue
-  ln -sf "$cmd_path" "$no_gh_bin/$cmd"
-done
+link_real_bins "$no_gh_bin" bash git
 for subcmd in pause resume; do
   run_exit=0
   run_output=$(cd "$repo" && PATH="$no_gh_bin" "$cli" "$subcmd" 2>&1) || run_exit=$?

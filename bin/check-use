@@ -59,16 +59,52 @@ export HARNESS_RELEASE_SRC="file://$release_src"
 poison_network
 stub_url_openers "$scratch/stub_bin"
 
+# --- link_real_bins resolves past a delegating wrapper, such as a hosted
+# session's rm stand-in, placed earlier on PATH ---
+wrapper_dir="$scratch/wrapper_dir"
+mkdir -p "$wrapper_dir"
+cat > "$wrapper_dir/mytool" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+self=$(cd "$(dirname "$0")" && pwd)/mytool
+found_self=0
+IFS=: read -ra dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  if [ -x "$d/mytool" ] && [ "$(cd "$d" && pwd)/mytool" = "$self" ]; then
+    found_self=1
+    continue
+  fi
+  [ "$found_self" = 1 ] && [ -x "$d/mytool" ] && exec "$d/mytool" "$@"
+done
+echo "mytool: command not found" >&2
+exit 127
+WRAPPER
+chmod +x "$wrapper_dir/mytool"
+
+real_tool_dir="$scratch/real_tool_dir"
+mkdir -p "$real_tool_dir"
+cat > "$real_tool_dir/mytool" <<'REAL'
+#!/usr/bin/env bash
+echo real-mytool-ran
+REAL
+chmod +x "$real_tool_dir/mytool"
+
+link_dest="$scratch/link_real_bins_test"
+if ! (PATH="$wrapper_dir:$real_tool_dir:$PATH" link_real_bins "$link_dest" mytool); then
+  fail "link_real_bins failed to resolve mytool past its delegating wrapper"
+fi
+if ! link_output=$("$link_dest/mytool" 2>&1); then
+  fail "expected the resolved mytool to run standalone once link_dest is PATH on its own, got: $link_output"
+fi
+[ "$link_output" = "real-mytool-ran" ] || fail "expected link_real_bins to symlink the real mytool rather than its delegating wrapper, got: $link_output"
+echo "✓ link_real_bins resolves a tool past a delegating wrapper placed earlier on PATH"
+
 # A PATH with every external tool harness-cli use/uninstall can call, gh
 # deliberately left out, so the label-creation tests below stay
 # deterministic whether or not gh happens to be installed and authenticated
 # in the environment running this check.
 no_gh_bin="$scratch/no_gh_bin"
-mkdir -p "$no_gh_bin"
-for cmd in bash dirname mkdir curl grep awk mv rmdir find cat git rm jq sort tail mktemp cmp env; do
-  cmd_path=$(command -v "$cmd") || continue
-  ln -sf "$cmd_path" "$no_gh_bin/$cmd"
-done
+link_real_bins "$no_gh_bin" bash dirname mkdir curl grep awk mv rmdir find cat git rm jq sort tail mktemp cmp env
 
 # Stub gh for the claude-label tests below: routes on the first two args,
 # answers from env vars the caller sets, and never touches the network or a
@@ -205,11 +241,7 @@ echo "✓ a tags response with no matching vX.Y.Z tag fails clearly and touches 
 # first network call (and the "y" below never gets read), naming jq and how
 # to install it, and touching nothing.
 no_jq_bin="$scratch/no_jq_bin"
-mkdir -p "$no_jq_bin"
-for cmd in bash curl; do
-  cmd_path=$(command -v "$cmd") || continue
-  ln -sf "$cmd_path" "$no_jq_bin/$cmd"
-done
+link_real_bins "$no_jq_bin" bash curl
 
 before=$(snapshot)
 if output=$(cd "$repo" && PATH="$no_jq_bin" "$new_src/bin/harness-cli" use 2>&1); then
