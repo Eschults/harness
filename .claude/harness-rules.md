@@ -42,6 +42,7 @@ Whoever reads your output is catching up on a session they were not watching, so
 - State what changed and why in the fewest words that stay accurate. Leave out alternatives you did not take, reasoning the reader did not ask for, and restatements of the diff.
 - One comment per update. Do not post a comment to say you are about to do something, then another to say you did it.
 - A simple problem gets a short answer. Match the length of the explanation to the size of the change, not to the effort it took.
+- A comment the diff adds is a single line saying why, never what the code already says, and is left out when a better name would do.
 
 ## When to stop instead of guessing
 Do not guess your way past any of the following. Stop, and name the specific thing you need decided.

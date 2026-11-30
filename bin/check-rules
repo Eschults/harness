@@ -400,6 +400,13 @@ CHECKS = [
         "harness-rules.md should still require the fewest words that stay accurate, not just bullet formatting",
     ),
     (
+        "concision-code-comments-one-line",
+        "A comment the diff adds is a single line saying why, never what the code already says, and is left out when a better name would do."
+        in HARNESS_RULES,
+        "harness-rules.md's Concision section should still require a comment the diff adds to be one line saying why, "
+        "skipped when a better name would do",
+    ),
+    (
         "no-suite-must-say-so",
         "If the repository has no test suite, say so in the PR description rather than inventing one or skipping the point silently." in HARNESS_RULES,
         "harness-rules.md should still require calling out a missing test suite instead of inventing or skipping it",
@@ -992,6 +999,13 @@ CHECKS = [
         "one whose test does not actually fail there." in ISSUE_TO_PR,
         "issue-to-pr.md should still tell the fresh review subagent to re-verify each regression-test-proof line against reality, "
         "not just trust it",
+    ),
+    (
+        "issue-to-pr-review-subagent-flags-long-comments",
+        "Also tell it to flag any comment the diff adds that runs past one line or restates the code, as non-blocking."
+        in ISSUE_TO_PR,
+        "issue-to-pr.md should still tell the fresh review subagent to flag, as non-blocking, any comment the diff adds "
+        "that runs past one line or restates the code",
     ),
     (
         "readme-explains-codeowners-for-risk-high",
