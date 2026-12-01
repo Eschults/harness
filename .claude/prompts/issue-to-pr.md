@@ -158,11 +158,10 @@ One PR **Review**, with the **Comment** verdict, carrying inline comments on the
 
 If the review will not post, say so in the first line of the fallback comment and name the error. A comment passed off as the recap is the one thing this step cannot do.
 
-Running both passes in a fresh subagent does not turn this into a review instead of a self-review: you still decided which findings to fix, and you are still the one who wrote and pushed the diff it read. Say both things — that the two passes ran in a subagent with none of this session's reasoning, and that the result is still a self-review, naming what even that fresh a reader could not check: it never watched the change get built, so it can judge the diff but not whether this was the right diff to write.
-
 A reviewer should be able to read only this and know what changed and what still needs them:
 
 1. **What the review found**, blocking findings first, then non-blocking, one line each.
 2. **What you fixed**, with the commit SHA, and confirmation that the suite passes.
 3. **What you left**, each with its reason, naming which ones are blocking. This is the part a human has to act on, so do not bury it.
-4. **A link to this session**, so the reasoning behind every call above is inspectable. Show both the claude.ai Web UI link, and the `claude --teleport` command to take over from a Terminal (rendered as a multi-line code block).
+4. **The self-review caveat**, one sentence with no heading or section of its own: the review passes ran in a fresh subagent with none of this session's reasoning, but it is still a self-review that can judge the diff, not whether it was the right diff to write.
+5. **A link to this session**, so the reasoning behind every call above is inspectable. Show both the claude.ai Web UI link, and the `claude --teleport` command to take over from a Terminal (rendered as a multi-line code block).
