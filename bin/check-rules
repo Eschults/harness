@@ -547,9 +547,24 @@ CHECKS = [
     ),
     (
         "recap-review-still-a-self-review",
-        "the result is still a self-review, naming what even that fresh a reader could not check: it never watched the change get built, so it can judge the diff but not whether this was the right diff to write."
+        "the review passes ran in a fresh subagent with none of this session's reasoning, but it is still a self-review that can judge the diff, not whether it was the right diff to write."
         in ISSUE_TO_PR,
-        "issue-to-pr.md should still require the recap to say the review ran in a fresh subagent and that this is still a self-review, naming what that subagent could not check",
+        "issue-to-pr.md should still require the recap to say the review ran in a fresh subagent and that this is still a self-review that can judge the diff but not whether it was the right diff to write",
+    ),
+    (
+        "recap-review-caveat-one-sentence-no-section",
+        "**The self-review caveat**, one sentence with no heading or section of its own" in ISSUE_TO_PR,
+        "issue-to-pr.md should still require the self-review caveat as one sentence with no heading or section of its own",
+    ),
+    (
+        "recap-review-caveat-placed-after-what-you-left-before-session-link",
+        "**What you left**" in ISSUE_TO_PR
+        and "**The self-review caveat**" in ISSUE_TO_PR
+        and "**A link to this session**" in ISSUE_TO_PR
+        and ISSUE_TO_PR.index("**What you left**")
+        < ISSUE_TO_PR.index("**The self-review caveat**")
+        < ISSUE_TO_PR.index("**A link to this session**"),
+        "issue-to-pr.md should still place the self-review caveat after 'What you left' and before the session-link item in the recap",
     ),
     (
         "recap-review-no-approve-no-request-changes",
