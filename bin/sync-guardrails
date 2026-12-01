@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Aligns docs/how-it-works.md's Guardrails list with .claude/harness-rules.md: one bullet per section, fingerprints refreshed.
+
+Run it after re-reading the summary of every rules section you changed. New sections get a placeholder to write.
+"""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "lib"))
+from guardrails_doc import GUARDRAILS_DOC_PATH, ROOT, RULES_PATH, synced_doc  # noqa: E402
+
+doc_path = ROOT / GUARDRAILS_DOC_PATH
+doc = doc_path.read_text()
+try:
+    updated = synced_doc(doc, (ROOT / RULES_PATH).read_text())
+except ValueError as error:
+    sys.exit(f"bin/sync-guardrails: {error}")
+if updated == doc:
+    print(f"{GUARDRAILS_DOC_PATH} Guardrails already match {RULES_PATH}")
+else:
+    doc_path.write_text(updated)
+    print(f"{GUARDRAILS_DOC_PATH} Guardrails updated; write any placeholder summary, then review and commit the diff")
