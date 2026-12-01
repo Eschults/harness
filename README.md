@@ -16,6 +16,8 @@ It runs as a [Claude Code routine](https://code.claude.com/docs/en/routines) on 
 
 Setup is the `harness` CLI, five files, two routines, four labels, and two repo values. You need `bash`, `git`, `gh`, `curl` and `jq` on `PATH`.
 
+<a name="1-install-the-harness"></a>
+
 #### 1. Add the harness to your repo
 
 Install the `harness` CLI once per machine, on macOS or Linux. It goes to `~/.local/bin`, or `HARNESS_INSTALL_DIR` if set, which must be on your `PATH`:
@@ -109,6 +111,7 @@ Add a `## Next to build` section to your `CLAUDE.md` to steer it toward focus ar
 
 Every run follows [`.claude/harness-rules.md`](.claude/harness-rules.md): it never approves or merges, labels each PR with a risk tier, and stops to ask instead of guessing on auth, payments, PII or schema changes. Your own rules go in `CLAUDE.md`.
 
+<a name="guardrails"></a><a name="requiring-extra-review-on-riskhigh"></a><a name="whats-in-the-box"></a><a name="worth-knowing"></a><a name="why-a-routine-not-claude-on-your-runner"></a>
 More in [How the harness works](docs/how-it-works.md): the guardrails, requiring two approvals on `risk:high`, the files it installs, CLI commands like `harness pause` and `harness status`, and why it runs as a routine rather than on your runner.
 
 ## Switching releases
