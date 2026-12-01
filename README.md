@@ -32,6 +32,8 @@ harness use
 
 This adds the five files and a one-line `@.claude/harness-rules.md` import to your `CLAUDE.md`. When `gh` is authenticated for your repo, it also creates four labels: `claude` (color `D97757`), `risk:low` (`0E8A16`), `risk:medium` (`FBCA04`) and `risk:high` (`B60205`), leaving any that already exist alone. Otherwise `harness doctor` prints the commands to create them by hand. Safe to re-run.
 
+It also installs the CLI itself, since the `curl` step only installs a small launcher at `~/.local/bin/harness`. It pins the release in `.claude/HARNESS_VERSION`, downloads that release's CLI to `~/.local/share/harness/<version>/harness`, and updates the launcher to the latest. The cache folder is shared by all your repos, and the launcher runs whichever version a repo is pinned to. Set `HARNESS_HOME` to move the cache; it otherwise follows `XDG_DATA_HOME` when set. `harness help` lists every command.
+
 #### 2. Create the "Issue to PR" routine
 
 Give the [Claude GitHub App](https://github.com/apps/claude) access to your repo, so cloud sessions can clone it and push `claude/` branches.
