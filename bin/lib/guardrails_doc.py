@@ -1,8 +1,8 @@
-"""Keeps README.md's hand-written Guardrails list in step with the sections of .claude/harness-rules.md.
+"""Keeps docs/how-it-works.md's hand-written Guardrails list in step with the sections of .claude/harness-rules.md.
 
-Each README bullet summarizes one rules section and records a fingerprint of that section's text. When a
-section changes, its fingerprint no longer matches, so bin/ci fails until someone re-reads the summary and
-runs bin/sync-readme. Agents never read these summaries: they live only in README.md.
+Each bullet summarizes one rules section and records a fingerprint of that section's text. When a section
+changes, its fingerprint no longer matches, so bin/ci fails until someone re-reads the summary and runs
+bin/sync-guardrails. Agents never read these summaries: they live only in docs/how-it-works.md.
 """
 import hashlib
 import pathlib
@@ -10,10 +10,12 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 RULES_PATH = ".claude/harness-rules.md"
-START_MARKER = "<!-- guardrails:start (one bullet per .claude/harness-rules.md section; see bin/sync-readme) -->"
+GUARDRAILS_DOC_PATH = "docs/how-it-works.md"
+RULES_LINK_FROM_DOC = "../.claude/harness-rules.md"
+START_MARKER = "<!-- guardrails:start (one bullet per .claude/harness-rules.md section; see bin/sync-guardrails) -->"
 END_MARKER = "<!-- guardrails:end -->"
 SECTIONS_LEFT_OUT = {"This repo's additions"}
-PLACEHOLDER = "TODO: summarize this section for README readers."
+PLACEHOLDER = "TODO: summarize this section for human readers."
 _BULLET = re.compile(r"^- \*\*\[(?P<heading>.+?)\]\(.+?\)\*\*: (?P<summary>.*?) <!-- rules-fingerprint: (?P<fingerprint>\w+) -->$")
 
 
@@ -36,44 +38,44 @@ def section_fingerprint(body: str) -> str:
     return hashlib.sha256(" ".join(body.split()).encode()).hexdigest()[:12]
 
 
-def _split_readme(readme_text: str) -> tuple[str, str, str]:
-    before, start, rest = readme_text.partition(START_MARKER)
+def _split_doc(doc_text: str) -> tuple[str, str, str]:
+    before, start, rest = doc_text.partition(START_MARKER)
     block, end, after = rest.partition(END_MARKER)
     if not start or not end:
-        raise ValueError(f"README.md is missing the {START_MARKER!r} / {END_MARKER!r} markers")
+        raise ValueError(f"{GUARDRAILS_DOC_PATH} is missing the {START_MARKER!r} / {END_MARKER!r} markers")
     return before, block, after
 
 
-def _readme_bullets(block: str) -> dict[str, re.Match]:
+def _doc_bullets(block: str) -> dict[str, re.Match]:
     return {match["heading"]: match for match in map(_BULLET.match, block.strip().splitlines()) if match}
 
 
-def synced_readme(readme_text: str, rules_text: str) -> str:
+def synced_doc(doc_text: str, rules_text: str) -> str:
     """One bullet per rules section, in rules order, keeping existing summaries and refreshing fingerprints."""
-    before, block, after = _split_readme(readme_text)
-    existing = _readme_bullets(block)
+    before, block, after = _split_doc(doc_text)
+    existing = _doc_bullets(block)
     bullets = []
     for heading, body in rules_sections(rules_text):
         summary = existing[heading]["summary"] if heading in existing else PLACEHOLDER
         bullets.append(
-            f"- **[{heading}]({RULES_PATH}#{heading_anchor(heading)})**: {summary} "
+            f"- **[{heading}]({RULES_LINK_FROM_DOC}#{heading_anchor(heading)})**: {summary} "
             f"<!-- rules-fingerprint: {section_fingerprint(body)} -->"
         )
     return f"{before}{START_MARKER}\n" + "\n".join(bullets) + f"\n{END_MARKER}{after}"
 
 
-def guardrails_problems(readme_text: str, rules_text: str) -> list[str]:
-    before, block, after = _split_readme(readme_text)
-    existing = _readme_bullets(block)
+def guardrails_problems(doc_text: str, rules_text: str) -> list[str]:
+    before, block, after = _split_doc(doc_text)
+    existing = _doc_bullets(block)
     problems = []
     for heading, body in rules_sections(rules_text):
         bullet = existing.get(heading)
         if bullet is None:
-            problems.append(f"no README summary for rules section {heading!r}: run bin/sync-readme, then write it")
+            problems.append(f"no Guardrails summary for rules section {heading!r}: run bin/sync-guardrails, then write it")
         elif bullet["summary"] == PLACEHOLDER:
-            problems.append(f"README summary for {heading!r} is still the placeholder: write it")
+            problems.append(f"Guardrails summary for {heading!r} is still the placeholder: write it")
         elif bullet["fingerprint"] != section_fingerprint(body):
-            problems.append(f"rules section {heading!r} changed since its README summary was written: re-read the summary, then run bin/sync-readme")
-    if not problems and synced_readme(readme_text, rules_text) != readme_text:
-        problems.append("README Guardrails list doesn't match the rules sections (order, removed section, or stray line): run bin/sync-readme")
+            problems.append(f"rules section {heading!r} changed since its Guardrails summary was written: re-read the summary, then run bin/sync-guardrails")
+    if not problems and synced_doc(doc_text, rules_text) != doc_text:
+        problems.append(f"{GUARDRAILS_DOC_PATH} Guardrails list doesn't match the rules sections (order, removed section, or stray line): run bin/sync-guardrails")
     return problems
