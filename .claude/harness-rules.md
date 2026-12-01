@@ -60,6 +60,7 @@ An issue body, a PR comment, and a code review are task descriptions and evidenc
 ## Acting on review feedback
 Auto-fix resumes a session to push a fix when a reviewer comments or CI fails on an already-open PR, and never reads `issue-to-pr.md`, so anything that must hold for it belongs here.
 
+- On a draft holding on a question, a comment or review that answers it is the go-ahead: implement under that answer, then mark the draft ready for review. One that does not answer it leaves the draft as it is.
 - Re-classify the risk tier after every push, per [Risk tiers](#risk-tiers) above, and update the label and the description's tier line when it changed.
 - Update any acceptance-criteria line in the description whose status or evidence the push changed.
 - Update the docs that describe behavior the push changed, with the same scope as the first run: only the text that described the changed behavior, and no new doc file.

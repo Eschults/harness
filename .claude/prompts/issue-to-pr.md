@@ -76,10 +76,10 @@ This section's lines sit with a repo's PR template per "Fitting the repo's PR te
 Every run ends in exactly one of these. Pick deliberately; the difference is what a human is being asked to do next.
 
 - **Ready for review**: the default. The change is complete and nothing is left to decide. Open it ready for review, not as a draft.
-- **Draft**: the change is real but cannot proceed until a human answers something. State the question in the first line of the description, above everything else, and say what you would do under each answer. Then hand off on the issue, per below.
-- **No PR**: there is no useful partial change to show. Comment on the issue explaining what you found and remove `claude`. That is a successful outcome, not a failure.
+- **Draft**: the run cannot finish until a human answers something. State the question in the first line of the description, above everything else, and say what you would do under each answer. Then hand off on the issue, per below. Open it even with no change to show yet, on an empty commit: an answer left on the draft PR resumes this session through Auto-fix, with everything it learned, while an answer left on the issue only starts a new session once someone re-adds `claude`.
+- **No PR**: there is nothing to change and nothing to ask a human, such as when the outcome already exists. Comment on the issue explaining what you found and remove `claude`. That is a successful outcome, not a failure. A question never goes in an issue comment instead of a draft.
 
-When the rulebook tells you to stop rather than guess, take **Draft** if you have a real change and one clear question a human can answer, and **No PR** when the doubt goes to the root of the task.
+When the rulebook tells you to stop rather than guess, take **Draft**, with one clear question a human can answer, even when the doubt goes to the root of the task. When the rulebook says to push no code for the topic, the draft holds only the empty commit.
 
 ## Labeling the PR's risk tier
 
@@ -105,10 +105,11 @@ A slice that would leave the codebase broken or half-working is not allowed. Whe
 
 ## Handing off a draft
 
-When you open a draft, the issue comment is a handoff rather than a notification. An engineer reading only that comment must be able to act on it. Include exactly two things, in this order:
+When you open a draft, the issue comment is a handoff rather than a notification. An engineer reading only that comment must be able to act on it. Include exactly three things, in this order:
 
 1. **The blocker, in one or two sentences.** Name concisely the decision you need and what you would do under each answer.
-2. **A link to this session, as the place to take over.** Show both the claude.ai Web UI link, and the `claude --teleport` command to take over from a Terminal (rendered as a multi-line code block).
+2. **Where to answer: on the draft PR, as a comment or review.** Say that this resumes this session, while answering on the issue starts a new one.
+3. **A link to this session, as the place to take over.** Show both the claude.ai Web UI link, and the `claude --teleport` command to take over from a Terminal (rendered as a multi-line code block).
 
 ## Screenshots for UI changes
 
