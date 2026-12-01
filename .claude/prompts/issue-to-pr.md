@@ -27,8 +27,9 @@ A re-applied `claude` label often means a run already touched this issue: one th
 - **No open PR found**: proceed exactly as the rest of this file describes, starting from the default branch.
 - **An open PR exists and a human opened it**: open no second PR. Comment its link on the issue, remove the `claude` label, and stop; the rest of this file does not apply to this run.
 - **An open PR exists and an earlier run opened it**: continue on that PR's branch instead of starting from the default branch. Add commits to it; never open a second PR for this issue; never rewrite history on a commit you did not write, per the existing PR rules.
+  - If that PR is a draft holding on a question and has commits pushed after its answer, an Auto-fix session is already acting on it: comment the draft's link on the issue, remove the `claude` label, and stop.
   - If that PR is a draft holding on a question, read the issue's comments and the draft PR's comments and reviews for the answer before doing anything else.
-    - Answered: implement under that answer, then continue the normal flow below, marking the draft ready for review.
+    - Answered: implement under that answer, then continue the normal flow below, marking the draft ready for review. When the answer leaves nothing to change, close the draft and say why on the issue instead.
     - Not answered: comment that the question is still open, remove the `claude` label, and stop; do not guess the answer.
   - Otherwise, continue the normal flow below on that branch: check whether the issue's outcome is already done, estimate the diff, build, screenshot if needed, and so on.
   - When you reach review and label removal, and when writing the PR description or recap, say that this run continued an earlier PR rather than opening a new one.
@@ -108,7 +109,7 @@ A slice that would leave the codebase broken or half-working is not allowed. Whe
 When you open a draft, the issue comment is a handoff rather than a notification. An engineer reading only that comment must be able to act on it. Include exactly three things, in this order:
 
 1. **The blocker, in one or two sentences.** Name concisely the decision you need and what you would do under each answer.
-2. **Where to answer: on the draft PR, as a comment or review.** Say that this resumes this session, while answering on the issue starts a new one.
+2. **Where to answer: on the draft PR, as a comment or review.** Say that this resumes this session, while an answer on the issue starts nothing until someone re-adds `claude`.
 3. **A link to this session, as the place to take over.** Show both the claude.ai Web UI link, and the `claude --teleport` command to take over from a Terminal (rendered as a multi-line code block).
 
 ## Screenshots for UI changes

@@ -462,6 +462,41 @@ CHECKS = [
         "issue-to-pr.md should still require continuing on the earlier run's PR branch, with no second PR and no history rewrite",
     ),
     (
+        "draft-answered-on-pr-runs-full-flow",
+        "a comment or review that answers it is the go-ahead: re-read `.claude/prompts/issue-to-pr.md` and follow its answered-draft path" in HARNESS_RULES,
+        "harness-rules.md should still send an Auto-fix session answered on a draft through issue-to-pr.md's full flow",
+    ),
+    (
+        "draft-answer-push-no-code-topics-wait-for-human",
+        "the answer is for the human taking over and you push nothing" in HARNESS_RULES,
+        "harness-rules.md should still keep Auto-fix from pushing code on a push-no-code topic after a draft's answer",
+    ),
+    (
+        "draft-waiting-ci-never-answers-question",
+        "never push code toward the open question." in HARNESS_RULES,
+        "harness-rules.md should still keep CI fixes on an unanswered draft away from the open question",
+    ),
+    (
+        "draft-even-without-change",
+        "Open it even with no change to show yet, on an empty commit" in ISSUE_TO_PR,
+        "issue-to-pr.md should still open a draft for a question even with no change yet",
+    ),
+    (
+        "no-question-in-issue-comment",
+        "A question never goes in an issue comment instead of a draft." in ISSUE_TO_PR,
+        "issue-to-pr.md should still forbid asking a question in an issue comment instead of a draft",
+    ),
+    (
+        "draft-handoff-answer-on-pr",
+        "**Where to answer: on the draft PR, as a comment or review.**" in ISSUE_TO_PR,
+        "issue-to-pr.md's draft handoff should still tell people to answer on the draft PR",
+    ),
+    (
+        "continuing-earlier-pr-draft-already-resumed",
+        "has commits pushed after its answer, an Auto-fix session is already acting on it" in ISSUE_TO_PR,
+        "issue-to-pr.md should still stop a second session from building a draft Auto-fix is already building",
+    ),
+    (
         "continuing-earlier-pr-draft-answer-on-issue-or-pr",
         "read the issue's comments and the draft PR's comments and reviews for the answer before doing anything else." in ISSUE_TO_PR,
         "issue-to-pr.md should still accept a draft's answer left on the draft PR, not only on the issue",
