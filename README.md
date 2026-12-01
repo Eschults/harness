@@ -103,11 +103,14 @@ Add a `## Next to build` section to your `CLAUDE.md` to steer it toward focus ar
 
 ## What a run does
 
-- **Opens a PR ready for review**, a draft asking one question a human must answer, or an issue comment explaining why there is no PR.
-- **Explains the area it changed** on behavior changes that aren't low-risk.
+- **Opens a PR ready for review**, with each of the issue's acceptance criteria listed as met or not and the docs it affects updated.
+- **Or opens a draft PR asking one question** a human must answer, or comments on the issue explaining why there is no PR.
+- **Publishes an explainer page** (a Claude artifact) for behavior changes that aren't low-risk, showing how the area works today, what the PR changes, and where to start reading the diff.
 - **Reviews itself** with a fresh subagent running `/code-review` and `/security-review`, then posts what it found, fixed and left for you.
 - **Hands over cleanly**: you can take over any run from claude.ai or with `claude --teleport`.
 - **Keeps going after it exits**: with Auto-fix on, failing CI and review comments resume the session.
+
+The optional "Next to build" routine runs on a schedule, works out what the repo should gain next, and files it as a `claude`-labeled issue.
 
 Every run follows [`.claude/harness-rules.md`](.claude/harness-rules.md): it never approves or merges, labels each PR with a risk tier, and stops to ask instead of guessing on auth, payments, PII or schema changes. Your own rules go in `CLAUDE.md`.
 
