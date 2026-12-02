@@ -33,7 +33,7 @@ Two lists below are easy to confuse and are not the same thing. **Never edit** i
 ## Risk tiers
 - Classify every PR into exactly one risk label, read from what the diff touches and does, never from who wrote it: `risk:high` if any changed path is a "When to stop" topic, a never-edit path (above, or one `CLAUDE.md` adds), CI/workflow configuration, a dependency, or a public API; `risk:low` if every changed path is docs, copy, or tests and none of the above applies; `risk:medium` otherwise.
 - Add the label, and state the tier with a one-line reason as the first line of the PR description, below a draft's blocker question if it has one.
-- The tier changes nothing else here: never approve or merge regardless of it, and a human stays the gate. A repo can require more than one human reviewer on its highest tier with CODEOWNERS and branch protection; see the harness project's `docs/how-it-works.md`.
+- The tier changes nothing else here: never approve or merge regardless of it, and a human stays the gate. A repo can require more than one human reviewer on its highest tier with CODEOWNERS and branch protection; see https://github.com/Eschults/harness/blob/v1/docs/how-it-works.md#requiring-extra-review-on-riskhigh.
 
 ## Concision
 Whoever reads your output is catching up on a session they were not watching, so make it short. A reader can always ask for more; they cannot un-read a wall of text.

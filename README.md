@@ -16,13 +16,7 @@ It runs as a [Claude Code routine](https://code.claude.com/docs/en/routines) on 
 
 Setup is the `harness` CLI, five files, two routines, four labels, and two repo values. You need `bash`, `git`, `gh`, `curl` and `jq` on `PATH`.
 
-<<<<<<< Updated upstream
-#### 1. Add the harness to your repo
-=======
-<a name="1-install-the-harness"></a>
-
 #### 1. Install the harness
->>>>>>> Stashed changes
 
 Install the `harness` launcher once per machine, on macOS or Linux. It goes to `~/.local/bin`, or `HARNESS_INSTALL_DIR` if set, which must be on your `PATH`:
 
@@ -109,15 +103,18 @@ Add a `## Next to build` section to your `CLAUDE.md` to steer it toward focus ar
 
 ## What a run does
 
-- **Opens a PR ready for review**, a draft asking one question a human must answer, or an issue comment explaining why there is no PR.
-- **Explains the area it changed** on behavior changes that aren't low-risk.
-- **Reviews itself** with a fresh subagent running `/code-review` and `/security-review`, then posts what it found, fixed and left for you.
+- **Opens a PR ready for review**, with each of the issue's acceptance criteria listed as met or not and the docs it affects updated.
+- **Or opens a draft PR asking one question** a human must answer, or comments on the issue explaining why there is no PR.
+- **Publishes an explainer page** (a Claude artifact) for behavior changes that aren't low-risk, showing how the area works today, what the PR changes, and where to start reading the diff. When it can't publish one, it puts a Mermaid diagram in the PR description instead.
+- **Reviews itself** with a fresh subagent running `/code-review` and `/security-review`, then posts what it found, fixed and left for you. A blocking finding it can't fix turns the PR back into a draft.
 - **Hands over cleanly**: you can take over any run from claude.ai or with `claude --teleport`.
 - **Keeps going after it exits**: with Auto-fix on, failing CI and review comments resume the session.
 
+The optional "Next to build" routine runs on a schedule, works out what the repo should gain next, and files it as a `claude`-labeled issue.
+
 Every run follows [`.claude/harness-rules.md`](.claude/harness-rules.md): it never approves or merges, labels each PR with a risk tier, and stops to ask instead of guessing on auth, payments, PII or schema changes. Your own rules go in `CLAUDE.md`.
 
-More in [How the harness works](docs/how-it-works.md): the guardrails, requiring two approvals on `risk:high`, the files it installs, CLI commands like `harness pause` and `harness status`, and why it runs as a routine rather than on your runner.
+<a name="guardrails"></a><a name="requiring-extra-review-on-riskhigh"></a><a name="whats-in-the-box"></a><a name="worth-knowing"></a><a name="why-a-routine-not-claude-on-your-runner"></a>More in [How the harness works](docs/how-it-works.md): the guardrails, requiring two approvals on `risk:high`, the files it installs, CLI commands like `harness pause` and `harness status`, and why it runs as a routine rather than on your runner.
 
 ## Switching releases
 

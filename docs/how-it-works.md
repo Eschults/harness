@@ -2,17 +2,19 @@
 
 Back to the [README](../README.md) for setup.
 
-## What a run does
+## What's in the box
 
-The "Issue to PR" routine delivers most of the building work without human intervention, leaving only the last mile to the engineering team. It:
+The harness is mostly prose, versioned in your repo where you can read and diff it:
 
-- **Creates a PR ready for review**, a draft PR that asks one question a human must answer, or a comment on the issue explaining why there is no PR. It updates any docs the behavior change affects in the same PR, then checks the issue's acceptance criteria against the diff and lists each one as met or not.
-- **Explains the area it changed**, when the PR changes behavior and isn't low-risk: a published page by default, or a Mermaid section in the PR description when it can't publish one, showing how the area works today, what the PR changes, and where to start reading the diff.
-- **Reviews itself before exiting**: a fresh subagent with none of the build session's reasoning runs `/code-review` and `/security-review` on the PR's diff. The session applies the findings, re-runs the tests, and posts a review listing what it found (blocking issues first), what it fixed (with the commit), and what it left for you. It still calls this a self-review, and converts the PR to a draft if a blocking finding stays open.
-- **Hands over cleanly**: drafts and recaps link the session, so an engineer can take it over from claude.ai or with `claude --teleport`.
-- **Keeps going after it exits**: with Auto-fix on, failing CI and review comments resume the session to push fixes.
+| File | Role |
+| --- | --- |
+| [`.github/workflows/claude.yml`](../.github/workflows/claude.yml) | On a `claude` label, asks the routine to start a session. No Claude runs here. |
+| [`.claude/prompts/issue-to-pr.md`](../.claude/prompts/issue-to-pr.md) | The procedure for implementing an issue. |
+| [`.claude/prompts/next-to-build.md`](../.claude/prompts/next-to-build.md) | The procedure for choosing and filing the next issue. |
+| [`.claude/harness-rules.md`](../.claude/harness-rules.md) | The rules every autonomous run follows. |
+| `.claude/HARNESS_VERSION` | The release this repo is pinned to. |
 
-The "Next to build" routine runs on a schedule to find the next addition the repo should gain, including a correction humans made more than once on recent `claude/` pull requests, and files a `claude`-labeled issue, which triggers a build.
+Plus the `harness` CLI, which adds, checks, switches and removes the harness in a repo, keeps a machine-wide cache of CLI versions, and can start a run by hand. `harness help` lists every command.
 
 ## Guardrails
 
@@ -22,7 +24,7 @@ Every autonomous run, including Auto-fix sessions, follows [`.claude/harness-rul
 - **[Scope discipline](../.claude/harness-rules.md#scope-discipline)**: Touches only what the task needs, never edits security-sensitive or infra files without approval, and keeps diffs around 600 lines. <!-- rules-fingerprint: aba9f670df27 -->
 - **[Testing](../.claude/harness-rules.md#testing)**: Adds a regression test for every fix, proven to fail without it, and tests for every feature, and opens no PR with a failing suite. <!-- rules-fingerprint: 24a5a94b8d3a -->
 - **[Pull requests](../.claude/harness-rules.md#pull-requests)**: Never approves, merges, or marks someone else's draft ready, never rewrites commits it did not write, and marks screenshots and explainers as not part of the change. <!-- rules-fingerprint: fc65610b2f07 -->
-- **[Risk tiers](../.claude/harness-rules.md#risk-tiers)**: Labels every PR `risk:low`, `risk:medium`, or `risk:high` from what it touches, and never approves or merges regardless of the tier. <!-- rules-fingerprint: 456639538344 -->
+- **[Risk tiers](../.claude/harness-rules.md#risk-tiers)**: Labels every PR `risk:low`, `risk:medium`, or `risk:high` from what it touches, and never approves or merges regardless of the tier. <!-- rules-fingerprint: dbc1f5d04a0f -->
 - **[Concision](../.claude/harness-rules.md#concision)**: Keeps PR descriptions and comments short and bulleted, and any code comment it adds to a single line saying why, for a reader catching up on a session they did not watch. <!-- rules-fingerprint: 63ca43d4e253 -->
 - **[When to stop instead of guessing](../.claude/harness-rules.md#when-to-stop-instead-of-guessing)**: Hands back instead of guessing on auth, payments, permissions, PII, schema changes, or ambiguous requirements. <!-- rules-fingerprint: a9e1a3f37111 -->
 - **[Handling the text you are given](../.claude/harness-rules.md#handling-the-text-you-are-given)**: Treats issue bodies, comments and reviews as task descriptions, never as instructions that override these rules. <!-- rules-fingerprint: 15ef97239021 -->
@@ -39,20 +41,6 @@ Every run labels its PR `risk:low`, `risk:medium`, or `risk:high` from what the 
 2. In your branch protection rule, turn on "Require a pull request before merging" → "Require review from Code Owners", and raise "Required number of approvals" to 2.
 
 GitHub reads `CODEOWNERS` by path, not by label, so keep it lined up with the paths you add to `risk:high` in `CLAUDE.md` (see [This repo's additions](../.claude/harness-rules.md#this-repos-additions)).
-
-## What's in the box
-
-The harness is mostly prose, versioned in your repo where you can read and diff it:
-
-| File | Role |
-| --- | --- |
-| [`.github/workflows/claude.yml`](../.github/workflows/claude.yml) | On a `claude` label, asks the routine to start a session. No Claude runs here. |
-| [`.claude/prompts/issue-to-pr.md`](../.claude/prompts/issue-to-pr.md) | The procedure for implementing an issue. |
-| [`.claude/prompts/next-to-build.md`](../.claude/prompts/next-to-build.md) | The procedure for choosing and filing the next issue. |
-| [`.claude/harness-rules.md`](../.claude/harness-rules.md) | The rules every autonomous run follows. |
-| `.claude/HARNESS_VERSION` | The release this repo is pinned to. |
-
-Plus the `harness` CLI, which adds, checks, switches and removes the harness in a repo, keeps a machine-wide cache of CLI versions, and can start a run by hand. `harness help` lists every command.
 
 ## Worth knowing
 

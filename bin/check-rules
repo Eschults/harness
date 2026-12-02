@@ -5,11 +5,11 @@ No model calls: most checks assert a load-bearing sentence is still present
 in .claude/harness-rules.md, CLAUDE.md, .claude/prompts/issue-to-pr.md, or
 .claude/prompts/next-to-build.md, catching accidental deletion or rewording
 of a rule during an edit to these files. One check instead asserts that
-README.md, install.sh, bin/harness, bin/harness-cli, and the legacy bin/harness-upgrade all pin the same
+README.md, install.sh, bin/harness, bin/harness-cli, the legacy bin/harness-upgrade, and .claude/harness-rules.md all pin the same
 major release tag, catching a stale reference left behind after bin/release
 cuts a new major, and another that the legacy bin/lib/fetch-files.sh lists
 the same HARNESS_FILES as bin/harness-cli. Another set of checks extracts every relative link (and
-the "N files, two routines" count) out of README.md and docs/how-it-works.md and verifies them against
+the "N files, two routines" count, README.md only) out of README.md and docs/how-it-works.md and verifies them against
 the working tree, catching link rot and a stale file count left behind by a
 rename or a file added to HARNESS_FILES. Another check fails when a .claude/harness-rules.md section has
 changed since its hand-written docs/how-it-works.md Guardrails summary was last reviewed (bin/sync-guardrails). Another
@@ -49,7 +49,7 @@ CI = (ROOT / "bin" / "ci").read_text()
 
 
 def _pinned_major(text: str) -> str | None:
-    match = re.search(r"raw\.githubusercontent\.com/Eschults/harness/(v\d+)\b", text)
+    match = re.search(r"(?:raw\.githubusercontent\.com/Eschults/harness|github\.com/Eschults/harness/blob)/(v\d+)\b", text)
     return match.group(1) if match else None
 
 
@@ -58,6 +58,7 @@ INSTALL_SH_MAJOR = _pinned_major(INSTALL_SH)
 BIN_HARNESS_MAJOR = _pinned_major(BIN_HARNESS)
 BIN_HARNESS_CLI_MAJOR = _pinned_major(BIN_HARNESS_CLI)
 BIN_UPGRADE_MAJOR = _pinned_major(BIN_UPGRADE)
+RULES_MAJOR = _pinned_major(HARNESS_RULES)
 
 _ABSOLUTE_LINK = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 _NUMBER_WORDS = {
@@ -68,8 +69,10 @@ _NUMBER_WORDS = {
 
 
 def _heading_anchors(text: str) -> set[str]:
-    """GitHub-style heading slugs: lowercase, drop punctuation, spaces to hyphens."""
-    return {heading_anchor(heading) for heading in re.findall(r"(?m)^#{1,6}\s+(.+?)\s*$", _strip_fenced_code_blocks(text))}
+    """GitHub-style heading slugs (lowercase, drop punctuation, spaces to hyphens), plus explicit <a name="..."> anchors."""
+    text = _strip_fenced_code_blocks(text)
+    headings = {heading_anchor(heading) for heading in re.findall(r"(?m)^#{1,6}\s+(.+?)\s*$", text)}
+    return headings | set(re.findall(r'<a name="([^"]+)"></a>', text))
 
 
 def _relative_links(doc_text: str) -> list[str]:
@@ -94,6 +97,13 @@ def _link_checks(doc_path: str, doc_text: str) -> list[tuple[str, bool, str]]:
             ))
             continue
         target = (doc_dir / path).resolve()
+        if not target.is_relative_to(ROOT):
+            checks.append((
+                f"{doc_path}-link:{link}",
+                False,
+                f"{doc_path} links to {path!r}, which points outside the repo",
+            ))
+            continue
         if not target.is_file():
             checks.append((
                 f"{doc_path}-link:{link}",
@@ -814,10 +824,10 @@ CHECKS = [
     ),
     (
         "pinned-major-consistent",
-        None not in (README_MAJOR, INSTALL_SH_MAJOR, BIN_HARNESS_MAJOR, BIN_HARNESS_CLI_MAJOR, BIN_UPGRADE_MAJOR)
-        and README_MAJOR == INSTALL_SH_MAJOR == BIN_HARNESS_MAJOR == BIN_HARNESS_CLI_MAJOR == BIN_UPGRADE_MAJOR,
+        None not in (README_MAJOR, INSTALL_SH_MAJOR, BIN_HARNESS_MAJOR, BIN_HARNESS_CLI_MAJOR, BIN_UPGRADE_MAJOR, RULES_MAJOR)
+        and README_MAJOR == INSTALL_SH_MAJOR == BIN_HARNESS_MAJOR == BIN_HARNESS_CLI_MAJOR == BIN_UPGRADE_MAJOR == RULES_MAJOR,
         f"README.md ({README_MAJOR}), install.sh ({INSTALL_SH_MAJOR}), bin/harness ({BIN_HARNESS_MAJOR}), bin/harness-cli ({BIN_HARNESS_CLI_MAJOR}), "
-        f"and bin/harness-upgrade ({BIN_UPGRADE_MAJOR}) "
+        f"bin/harness-upgrade ({BIN_UPGRADE_MAJOR}), and .claude/harness-rules.md ({RULES_MAJOR}) "
         "should all pin the same harness major release tag",
     ),
     (
