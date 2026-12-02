@@ -16,9 +16,15 @@ It runs as a [Claude Code routine](https://code.claude.com/docs/en/routines) on 
 
 Setup is the `harness` CLI, five files, two routines, four labels, and two repo values. You need `bash`, `git`, `gh`, `curl` and `jq` on `PATH`.
 
+<<<<<<< Updated upstream
 #### 1. Add the harness to your repo
+=======
+<a name="1-install-the-harness"></a>
 
-Install the `harness` CLI once per machine, on macOS or Linux. It goes to `~/.local/bin`, or `HARNESS_INSTALL_DIR` if set, which must be on your `PATH`:
+#### 1. Install the harness
+>>>>>>> Stashed changes
+
+Install the `harness` launcher once per machine, on macOS or Linux. It goes to `~/.local/bin`, or `HARNESS_INSTALL_DIR` if set, which must be on your `PATH`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Eschults/harness/v1/install.sh | sh
@@ -30,9 +36,11 @@ Then, from inside your project repo, add the harness at the latest release:
 harness use
 ```
 
-This adds the five files and a one-line `@.claude/harness-rules.md` import to your `CLAUDE.md`. When `gh` is authenticated for your repo, it also creates four labels: `claude` (color `D97757`), `risk:low` (`0E8A16`), `risk:medium` (`FBCA04`) and `risk:high` (`B60205`), leaving any that already exist alone. Otherwise `harness doctor` prints the commands to create them by hand. Safe to re-run.
+This adds the five files and a one-line `@.claude/harness-rules.md` import to your `CLAUDE.md`. When `gh` is authenticated for your repo, it also creates four labels: `claude` (color `D97757`), `risk:low` (`0E8A16`), `risk:medium` (`FBCA04`) and `risk:high` (`B60205`). Otherwise `harness doctor` prints the commands to create them later by hand. Safe to re-run.
 
-It also installs the CLI itself, since the `curl` step only installs a small launcher at `~/.local/bin/harness`. It pins the release in `.claude/HARNESS_VERSION`, downloads that release's CLI to `~/.local/share/harness/<version>/harness`, and updates the launcher to the latest. The cache folder is shared by all your repos, and the launcher runs whichever version a repo is pinned to. Set `HARNESS_HOME` to move the cache; it otherwise follows `XDG_DATA_HOME` when set. `harness help` lists every command.
+It pins the release in `.claude/HARNESS_VERSION`, downloads that release's CLI to `~/.local/share/harness/<version>/harness`, and updates the launcher to the latest. The cache folder is shared by all your repos, and the launcher runs whichever version a repo is pinned to. Set `HARNESS_HOME` to move the cache; it otherwise follows `XDG_DATA_HOME` when set.
+
+Run `harness help` to list all available commands.
 
 #### 2. Create the "Issue to PR" routine
 
