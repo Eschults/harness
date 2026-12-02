@@ -104,7 +104,7 @@ Add a `## Next to build` section to your `CLAUDE.md` to steer it toward focus ar
 ## What a run does
 
 - **Opens a PR ready for review**, with each of the issue's acceptance criteria listed as met or not and the docs it affects updated.
-- **Or opens a draft PR asking one question** a human must answer, or comments on the issue explaining why there is no PR.
+- **Or opens a draft PR asking one question** when it can't finish without a human. Answer on the PR and the same session picks up from there. It only comments on the issue, with no PR, when there is nothing to do, for example because the work already exists.
 - **Publishes an explainer page** (a Claude artifact) for behavior changes that aren't low-risk, showing how the area works today, what the PR changes, and where to start reading the diff. When it can't publish one, it puts a Mermaid diagram in the PR description instead.
 - **Reviews itself** with a fresh subagent running `/code-review` and `/security-review`, then posts what it found, fixed and left for you. A blocking finding it can't fix turns the PR back into a draft.
 - **Hands over cleanly**: you can take over any run from claude.ai or with `claude --teleport`.
