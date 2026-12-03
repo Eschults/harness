@@ -1033,20 +1033,24 @@ CHECKS = [
         "issue-to-pr.md should still require the test-proof check to leave no committed revert or pushed commit of its own",
     ),
     (
-        "issue-to-pr-test-proof-named-in-pr-description",
-        "The PR description names each regression test and the failure it produced without the fix, one line each, so the reviewer "
-        "sees the proof without rerunning it themselves." in ISSUE_TO_PR,
-        "issue-to-pr.md should still require the PR description to name each regression test and the failure it produced without the fix",
+        "issue-to-pr-test-proof-stated-once-in-description",
+        "Each test's proof appears once in the description: on the acceptance-criteria line whose evidence is that test, naming "
+        "the failure it produced without the fix; give a test its own line only when no criterion covers it." in ISSUE_TO_PR,
+        "issue-to-pr.md should still require each test's proof to appear once, on its acceptance-criteria line or, failing "
+        "that, its own line",
     ),
     (
         "issue-to-pr-template-required-content-includes-test-proof",
-        "the regression-test proof lines" in ISSUE_TO_PR,
-        "issue-to-pr.md should still list the regression-test proof lines among the required PR content a template can't drop",
+        "a test's own proof line where no criterion covers it" in ISSUE_TO_PR,
+        "issue-to-pr.md should still list a test's own proof line (for a test no criterion covers) among the required PR "
+        "content a template can't drop",
     ),
     (
         "harness-rules-testing-names-regression-test-proof",
-        "PR description names each regression test and the failure it produced without the fix, one line each." in HARNESS_RULES,
-        "harness-rules.md's Testing section should still require the PR description to name each regression test and its failure without the fix",
+        "Each test's proof appears once in the description: on the acceptance-criteria line whose evidence is that test, naming "
+        "the failure it produced without the fix, or as its own line only when no criterion covers it." in HARNESS_RULES,
+        "harness-rules.md's Testing section should still require each test's proof to appear once, on its acceptance-criteria "
+        "line or, failing that, its own line",
     ),
     (
         "harness-rules-testing-regression-test-proof-procedure",
@@ -1057,10 +1061,10 @@ CHECKS = [
     ),
     (
         "issue-to-pr-review-subagent-verifies-test-proof",
-        "Also tell it to verify each regression-test-proof line by running that test against the code without the fix, flagging "
-        "one whose test does not actually fail there." in ISSUE_TO_PR,
-        "issue-to-pr.md should still tell the fresh review subagent to re-verify each regression-test-proof line against reality, "
-        "not just trust it",
+        "Also tell it to verify each test's proof, wherever it sits in the description, by running that test against the code "
+        "without the fix, flagging one whose test does not actually fail there." in ISSUE_TO_PR,
+        "issue-to-pr.md should still tell the fresh review subagent to re-verify each test's proof against reality, wherever "
+        "it sits in the description, not just trust it",
     ),
     (
         "issue-to-pr-review-subagent-flags-long-comments",
