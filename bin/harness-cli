@@ -1097,8 +1097,7 @@ cmd_status() {
 
   echo "Open claude/ pull requests: $pr_count"
   local draft tier state_label question
-  # \x1f, not a tab: an empty tier field ahead of a non-empty question
-  # would otherwise collapse away under bash read's IFS-whitespace rules.
+  # \x1f, not a tab: bash read's IFS-whitespace rules would collapse an empty tier field into the next one.
   while IFS=$'\x1f' read -r number title draft created_at tier question; do
     state_label="ready for review"
     [ "$draft" = "true" ] && state_label="draft"
