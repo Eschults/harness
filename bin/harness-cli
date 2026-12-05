@@ -1096,14 +1096,20 @@ cmd_status() {
   echo
 
   echo "Open claude/ pull requests: $pr_count"
-  local draft tier state_label
-  while IFS=$'\t' read -r number title draft created_at tier; do
+  local draft tier state_label question
+  # \x1f, not a tab: an empty tier field ahead of a non-empty question
+  # would otherwise collapse away under bash read's IFS-whitespace rules.
+  while IFS=$'\x1f' read -r number title draft created_at tier question; do
     state_label="ready for review"
     [ "$draft" = "true" ] && state_label="draft"
     [ -n "$tier" ] && state_label="$state_label, $tier"
     echo "  #$number $title ($state_label, $(age_from_iso "$created_at") old)"
+    [ "$draft" = "true" ] && [ -n "$question" ] && echo "    $question"
   done < <(jq -r '.[] | [.number, .title, .draft, .created_at,
-    (([(.labels // [])[] | select(.name | startswith("risk:")) | .name])[0] // "")] | @tsv' <<< "$claude_prs")
+    (([(.labels // [])[] | select(.name | startswith("risk:")) | .name])[0] // ""),
+    # 76 chars + the 4-space indent below fits an 80-column terminal.
+    (.body // "" | split("\n") | map(gsub("^\\s+|\\s+$";"")) | map(select(length>0)) | (first // "") as $q |
+      if ($q|length) > 76 then ($q[0:75] + "…") else $q end)] | @tsv | gsub("\t"; "\u001f")' <<< "$claude_prs")
   echo
 
   if [ "$issue_count" -eq 0 ] && [ "$pr_count" -eq 0 ]; then

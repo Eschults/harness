@@ -114,10 +114,11 @@ issue() {
 }
 
 pr() {
-  # pr <number> <title> <ref> <draft> <created_at> <labels_json>
-  jq -cn --arg number "$1" --arg title "$2" --arg ref "$3" --arg draft "$4" --arg created "$5" --argjson labels "$6" '
+  # pr <number> <title> <ref> <draft> <created_at> <labels_json> [<body>]
+  jq -cn --arg number "$1" --arg title "$2" --arg ref "$3" --arg draft "$4" --arg created "$5" \
+    --argjson labels "$6" --arg body "${7:-}" '
     {number: ($number | tonumber), title: $title, head: {ref: $ref}, draft: ($draft == "true"),
-     created_at: $created, labels: $labels}'
+     created_at: $created, labels: $labels, body: $body}'
 }
 
 # --- nothing waiting: both lists empty ---
@@ -160,6 +161,43 @@ output=$(run_status) || fail "expected a tab-containing title to succeed, got: $
 assert_contains "$output" '#8 Add\twidget (1d old)' "issue age survives a tab in the title"
 assert_contains "$output" '#23 Fix\tbug (ready for review, 1d old)' "PR age survives a tab in the title"
 echo "✓ a literal tab in a title never shifts the age/draft/tier fields after it"
+
+# --- a draft's question line, taken from the first non-empty line of its description ---
+reset_fixtures
+pr_question=$(pr 30 "Feat: widget" "claude/widget" true 2026-10-30T00:00:00Z '[]' "$(printf '\n\nHow should this be split?\nMore detail below.\n')")
+jq -s '.' <(echo "$pr_question") > "$fixtures/pulls-page-1.json"
+output=$(run_status) || fail "expected a draft with a question to succeed, got: $output"
+assert_contains "$output" "    How should this be split?" "draft question line, indented under the PR line"
+echo "$output" | grep -qF "More detail below." && fail "expected only the first non-empty line, got: $output"
+echo "✓ a draft's question line comes from the first non-empty line of its description"
+
+# --- a draft with an empty description prints no question line and does not fail ---
+reset_fixtures
+pr_empty=$(pr 31 "Feat: widget" "claude/widget" true 2026-10-30T00:00:00Z '[]' "")
+jq -s '.' <(echo "$pr_empty") > "$fixtures/pulls-page-1.json"
+output=$(run_status) || fail "expected a draft with an empty description to succeed, got: $output"
+assert_contains "$output" "#31 Feat: widget (draft, 1d old)" "draft PR line with empty description"
+echo "$output" | grep -qE "^    " && fail "expected no indented question line for an empty description, got: $output"
+echo "✓ a draft with an empty description prints no question line and does not fail"
+
+# --- a long question is cut to fit one terminal line with a trailing … ---
+reset_fixtures
+long_question="This is a very long question that definitely exceeds the seventy six character budget we picked for one terminal line, does it not?"
+pr_long=$(pr 32 "Feat: widget" "claude/widget" true 2026-10-30T00:00:00Z '[]' "$long_question")
+jq -s '.' <(echo "$pr_long") > "$fixtures/pulls-page-1.json"
+output=$(run_status) || fail "expected a draft with a long question to succeed, got: $output"
+assert_contains "$output" "    ${long_question:0:75}…" "long question cut to one line with a trailing …"
+echo "$output" | grep -qF "$long_question" && fail "expected the full question to be cut, got: $output"
+echo "✓ a long question is cut to fit one terminal line with a trailing …"
+
+# --- a ready-for-review PR prints no question line even with a description ---
+reset_fixtures
+pr_ready=$(pr 33 "Fix: bug" "claude/fix-bug" false 2026-10-30T00:00:00Z '[]' "Should this also cover the edge case?")
+jq -s '.' <(echo "$pr_ready") > "$fixtures/pulls-page-1.json"
+output=$(run_status) || fail "expected a ready PR with a description to succeed, got: $output"
+assert_contains "$output" "#33 Fix: bug (ready for review, 1d old)" "ready PR line unchanged"
+echo "$output" | grep -qF "Should this also cover the edge case?" && fail "expected a ready-for-review PR to print no question line, got: $output"
+echo "✓ a ready-for-review PR prints no question line"
 
 # --- paused ---
 reset_fixtures
