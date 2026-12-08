@@ -716,11 +716,18 @@ CHECKS = [
         "issue-to-pr.md should still follow a repo's CLAUDE.md `## Explainers` section for style when one exists",
     ),
     (
-        "explainer-three-parts",
-        "**How the area works today.**" in ISSUE_TO_PR
+        "explainer-four-parts",
+        "**In plain language.**" in ISSUE_TO_PR
+        and "**How the area works today.**" in ISSUE_TO_PR
         and "**Where this PR lands.**" in ISSUE_TO_PR
         and "**Where to start reading.**" in ISSUE_TO_PR,
-        "issue-to-pr.md should still require the explainer's three parts: how the area works today, where this PR lands, where to start reading",
+        "issue-to-pr.md should still require the explainer's four parts: in plain language, how the area works today, "
+        "where this PR lands, where to start reading",
+    ),
+    (
+        "explainer-plain-language-opening-for-non-technical-reader",
+        "what changes for the people who use the product, and why. No code names, file paths, or jargon." in ISSUE_TO_PR,
+        "issue-to-pr.md should still require the plain-language opening to skip code names, file paths, and jargon",
     ),
     (
         "explainer-published-page-default-mermaid-fallback",
@@ -915,6 +922,12 @@ CHECKS = [
         "When the push changes code a published explainer describes, update it in the same commit — republish the page, or edit "
         "the Mermaid fallback section in the description." in HARNESS_RULES,
         "harness-rules.md should still require updating a published explainer in the same commit when a push changes code it describes",
+    ),
+    (
+        "review-feedback-updates-explainer-plain-language-opening",
+        "That update includes the plain-language opening when what changed for users is no longer what it said." in HARNESS_RULES,
+        "harness-rules.md should still require keeping a published explainer's plain-language opening current after a push, "
+        "not just its technical parts",
     ),
     (
         "review-feedback-explainer-note-when-stale",

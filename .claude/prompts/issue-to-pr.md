@@ -124,11 +124,12 @@ A reviewer who understands the area reviews the diff faster than one reading it 
 
 Check the repo's `CLAUDE.md` for an `## Explainers` section first. When one exists, it sets the explainer's style — voice, depth, preferred diagram shape — and you follow it over the default form below, per "This repo's additions" in `.claude/harness-rules.md`.
 
-Write three parts, in this order, each one read from the default branch's code unless it says otherwise:
+Write four parts, in this order, each one read from the default branch's code unless it says otherwise:
 
-1. **How the area works today.** The components, the calls between them, where state lives, and a diagram, all as the default branch has them now.
-2. **Where this PR lands.** Point at the part of the area above that changes, and say what behaves differently after the diff.
-3. **Where to start reading.** The 2-3 places in the diff to read first, and what this run did not test.
+1. **In plain language.** A few sentences for a reader outside engineering — a product manager, designer, or support lead: what changes for the people who use the product, and why. No code names, file paths, or jargon.
+2. **How the area works today.** The components, the calls between them, where state lives, and a diagram, all as the default branch has them now.
+3. **Where this PR lands.** Point at the part of the area above that changes, and say what behaves differently after the diff.
+4. **Where to start reading.** The 2-3 places in the diff to read first, and what this run did not test.
 
 Publish an explainer page by default: link a published explainer page at the top of the description, right after a draft's question and the risk tier line (per "Labeling the PR's risk tier" above) and above everything else otherwise, and comment that link on the issue too, alongside the PR's own link. Only when the session cannot publish a page, fall back to a section in the PR description holding this, with a Mermaid diagram — Mermaid does not render well in every GitHub client, so treat it as the fallback, not the first choice.
 
