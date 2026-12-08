@@ -717,11 +717,11 @@ CHECKS = [
     ),
     (
         "explainer-four-parts",
-        "**In plain language.**" in ISSUE_TO_PR
+        "**Summary.**" in ISSUE_TO_PR
         and "**How the area works today.**" in ISSUE_TO_PR
         and "**Where this PR lands.**" in ISSUE_TO_PR
         and "**Where to start reading.**" in ISSUE_TO_PR,
-        "issue-to-pr.md should still require the explainer's four parts: in plain language, how the area works today, "
+        "issue-to-pr.md should still require the explainer's four parts: summary, how the area works today, "
         "where this PR lands, where to start reading",
     ),
     (
