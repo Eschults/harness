@@ -124,11 +124,12 @@ A reviewer who understands the area reviews the diff faster than one reading it 
 
 Check the repo's `CLAUDE.md` for an `## Explainers` section first. When one exists, it sets the explainer's style — voice, depth, preferred diagram shape — and you follow it over the default form below, per "This repo's additions" in `.claude/harness-rules.md`.
 
-Write three parts, in this order, each one read from the default branch's code unless it says otherwise:
+Write four parts, in this order, each one read from the default branch's code unless it says otherwise:
 
-1. **How the area works today.** The components, the calls between them, where state lives, and a diagram, all as the default branch has them now.
-2. **Where this PR lands.** Point at the part of the area above that changes, and say what behaves differently after the diff.
-3. **Where to start reading.** The 2-3 places in the diff to read first, and what this run did not test.
+1. **Summary.** A few sentences for a reader outside engineering — a product manager, designer, or support lead: what changes for the people who use the product, and why. No code names, file paths, or jargon.
+2. **How the area works today.** The components, the calls between them, where state lives, and a diagram, all as the default branch has them now.
+3. **Where this PR lands.** Point at the part of the area above that changes, and say what behaves differently after the diff.
+4. **Where to start reading.** The 2-3 places in the diff to read first, and what this run did not test.
 
 Publish an explainer page by default: link a published explainer page at the top of the description, right after a draft's question and the risk tier line (per "Labeling the PR's risk tier" above) and above everything else otherwise, and comment that link on the issue too, alongside the PR's own link. Only when the session cannot publish a page, fall back to a section in the PR description holding this, with a Mermaid diagram — Mermaid does not render well in every GitHub client, so treat it as the fallback, not the first choice.
 
@@ -143,7 +144,7 @@ Run both passes in a subagent you spawn fresh for this, so the reviewer reasons 
 1. **Inside that subagent, run `/code-review <PR number>` and `/security-review` on the same diff, neither with `--fix`. When the repo has a `REVIEW.md`, feed its rules to both passes, since neither skill reads it on its own.** The subagent reports findings; it never edits a file. Do not hand-roll either pass in its place, and do not skip either because you feel good about the code — that feeling is exactly what the pass is checking. Also tell it to check the PR description's acceptance-criteria lines against the diff, flag any criterion marked met that the diff does not actually meet, and flag any doc the diff left inaccurate, per "Updating docs for behavior changes" above. Also tell it to verify each test's proof, wherever it sits in the description, by running that test against the code without the fix, flagging one whose test does not actually fail there. Also tell it to flag any comment the diff adds that runs past one line or restates the code, as non-blocking.
 2. **Take the subagent's findings back into this session.** **Apply a fix yourself** when it is clearly correct, confined to the PR's own scope, and allowed by the rules. Report instead of fixing when a finding needs a human decision or is a design question rather than a defect. Never drop a finding silently — anything you chose not to fix goes in the recap with the reason.
 3. **Run the full test suite again.** A fix that breaks the build is worse than the finding it resolved.
-4. **Commit and push to the PR's branch.** One commit for the review pass. If you fixed nothing, push nothing. If a fix changes code an explainer describes, update the explainer in the same commit.
+4. **Commit and push to the PR's branch.** One commit for the review pass. If you fixed nothing, push nothing. If a fix changes code an explainer describes, update the explainer in the same commit. That update includes the plain-language opening when what changed for users is no longer what it said.
 5. **Post the recap as a PR review**, per below.
 
 A finding is **blocking** when it is a security issue, or a correctness defect: a wrong result, a crash, or data loss. Everything else is **non-blocking** — judge every finding against this test yourself; a tool's own severity label is not it.
