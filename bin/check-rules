@@ -769,6 +769,12 @@ CHECKS = [
         "issue-to-pr.md should still require refreshing an explainer in the same commit when a review fix changes the code it describes",
     ),
     (
+        "review-refreshes-explainer-plain-language-opening",
+        "That update includes the plain-language opening when what changed for users is no longer what it said." in ISSUE_TO_PR,
+        "issue-to-pr.md's self-review step should still require keeping a refreshed explainer's plain-language opening current, "
+        "not just its technical parts",
+    ),
+    (
         "next-to-build-files-with-claude-label",
         'Create it with the `claude` label, to let the "Issue to PR" routine take over' in NEXT_TO_BUILD,
         "next-to-build.md should still file the new issue with the claude label",
