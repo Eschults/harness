@@ -208,6 +208,20 @@ assert_contains "$output" "#51 Fix: bump dep -> https://github.com/o/r/pull/52" 
 echo "$output" | grep -qF "#50 Fix: bump dep" && fail "expected the earlier same-titled PR not to be marked reverted too, got: $output"
 echo "✓ a revert PR with a title shared by two merged PRs only reverts the one it followed"
 
+# --- an ESC sequence in a reverted PR's title must never reach the
+# terminal: GitHub's own text can carry one raw ---
+reset_fixtures
+esc=$'\x1b'
+pr_esc_orig=$(pr 80 "Feat ${esc}[31madd x" "claude/add-esc-x" closed 2026-10-05T00:00:00Z false sha-esc-x 2026-10-05T00:00:00Z '[]')
+pr_esc_revert=$(pr 81 'Revert "Feat '"${esc}"'[31madd x"' "human/revert-esc" closed 2026-10-06T00:00:00Z false sha-esc-revert 2026-10-06T00:00:00Z '[]')
+jq -s '.' <(echo "$pr_esc_orig") <(echo "$pr_esc_revert") > "$fixtures/pulls-page-1.json"
+output=$(run_stats) || fail "expected an ESC sequence in a revert title to succeed, got: $output"
+case "$output" in
+  *"$esc"*) fail "expected no ESC byte in the output, got: $output" ;;
+esac
+assert_contains "$output" "#80 Feat [31madd x -> https://github.com/o/r/pull/81" "ESC byte stripped from a reverted PR's title"
+echo "✓ an ESC sequence in a reverted PR's title is stripped before it reaches the terminal"
+
 # --- --since narrows the window ---
 reset_fixtures
 pr_recent=$(pr 30 "Feat: recent" "claude/recent" closed 2026-10-28T00:00:00Z false sha-recent 2026-10-28T00:00:00Z '[]')
