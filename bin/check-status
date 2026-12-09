@@ -199,6 +199,24 @@ assert_contains "$output" "#33 Fix: bug (ready for review, 1d old)" "ready PR li
 echo "$output" | grep -qF "Should this also cover the edge case?" && fail "expected a ready-for-review PR to print no question line, got: $output"
 echo "✓ a ready-for-review PR prints no question line"
 
+# --- an ESC sequence in a title or description must never reach the
+# terminal: GitHub's own text can carry one raw, and jq's @tsv does not
+# escape it ---
+reset_fixtures
+esc=$'\x1b'
+issue_esc=$(issue 9 "Add ${esc}[31mwidget" 2026-10-30T00:00:00Z)
+jq -s '.' <(echo "$issue_esc") > "$fixtures/issues-page-1.json"
+pr_esc=$(pr 34 "Fix ${esc}[31mbug" "claude/fix-esc" true 2026-10-30T00:00:00Z '[]' "How should ${esc}[31mthis be split?")
+jq -s '.' <(echo "$pr_esc") > "$fixtures/pulls-page-1.json"
+output=$(run_status) || fail "expected an ESC sequence in a title or description to succeed, got: $output"
+case "$output" in
+  *"$esc"*) fail "expected no ESC byte in the output, got: $output" ;;
+esac
+assert_contains "$output" "#9 Add [31mwidget (1d old)" "ESC byte stripped from an issue title"
+assert_contains "$output" "#34 Fix [31mbug" "ESC byte stripped from a PR title"
+assert_contains "$output" "    How should [31mthis be split?" "ESC byte stripped from a draft's question line"
+echo "✓ an ESC sequence in a title or description is stripped before it reaches the terminal"
+
 # --- paused ---
 reset_fixtures
 output=$(STUB_GH_VARIABLES="HARNESS_PAUSED" STUB_GH_PAUSED_VALUE=true run_status) ||

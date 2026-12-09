@@ -965,7 +965,7 @@ cmd_stats() {
   revert_count=$(jq '.reverts | length' <<< "$summary")
   echo "Reverted: $revert_count"
   if [ "$revert_count" -gt 0 ]; then
-    jq -r '.reverts[] | "  #\(.number) \(.title) -> " + (.reverted_by | join(", "))' <<< "$summary"
+    jq -r '.reverts[] | "  #\(.number) \(.title | gsub("[\u0000-\u001F\u007F\u0080-\u009F]"; "")) -> " + (.reverted_by | join(", "))' <<< "$summary"
   fi
 
   if jq -e '.by_tier != null' <<< "$summary" >/dev/null; then
@@ -1092,7 +1092,10 @@ cmd_status() {
   local number title created_at
   while IFS=$'\t' read -r number title created_at; do
     echo "  #$number $title ($(age_from_iso "$created_at") old)"
-  done < <(jq -r '.[] | [.number, .title, .created_at] | @tsv' <<< "$issues")
+  # Strips raw C0 (except tab/LF/CR, which @tsv below escapes to a literal
+  # "\t"/"\n"/"\r" instead), DEL, and C1 control bytes GitHub's own text can
+  # carry raw, so an ESC sequence or similar never reaches the terminal.
+  done < <(jq -r '.[] | [.number, (.title | gsub("[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u009F]"; "")), .created_at] | @tsv' <<< "$issues")
   echo
 
   echo "Open claude/ pull requests: $pr_count"
@@ -1104,10 +1107,10 @@ cmd_status() {
     [ -n "$tier" ] && state_label="$state_label, $tier"
     echo "  #$number $title ($state_label, $(age_from_iso "$created_at") old)"
     [ "$draft" = "true" ] && [ -n "$question" ] && echo "    $question"
-  done < <(jq -r '.[] | [.number, .title, .draft, .created_at,
+  done < <(jq -r '.[] | [.number, (.title | gsub("[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u009F]"; "")), .draft, .created_at,
     (([(.labels // [])[] | select(.name | startswith("risk:")) | .name])[0] // ""),
     # 76 chars + the 4-space indent below fits an 80-column terminal.
-    (.body // "" | split("\n") | map(gsub("^\\s+|\\s+$";"")) | map(select(length>0)) | (first // "") as $q |
+    (.body // "" | split("\n") | map(gsub("^\\s+|\\s+$";"")) | map(select(length>0)) | (first // "") | gsub("[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u009F]"; "") as $q |
       if ($q|length) > 76 then ($q[0:75] + "…") else $q end)] | @tsv | gsub("\t"; "\u001f")' <<< "$claude_prs")
   echo
 
