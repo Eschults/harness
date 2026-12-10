@@ -217,6 +217,25 @@ assert_contains "$output" "#34 Fix [31mbug" "ESC byte stripped from a PR title"
 assert_contains "$output" "    How should [31mthis be split?" "ESC byte stripped from a draft's question line"
 echo "✓ an ESC sequence in a title or description is stripped before it reaches the terminal"
 
+# --- a Unicode bidi override in a title or draft question must never reach
+# the terminal: anyone who can open an issue or PR can put a U+202E
+# (right-to-left override) in it, which would otherwise render the fields
+# after it reversed or out of place ---
+reset_fixtures
+rlo=$'\xe2\x80\xae'
+issue_rlo=$(issue 10 "Add ${rlo}widget" 2026-10-30T00:00:00Z)
+jq -s '.' <(echo "$issue_rlo") > "$fixtures/issues-page-1.json"
+pr_rlo=$(pr 35 "Fix ${rlo}bug" "claude/fix-rlo" true 2026-10-30T00:00:00Z '[]' "How should ${rlo}this be split?")
+jq -s '.' <(echo "$pr_rlo") > "$fixtures/pulls-page-1.json"
+output=$(run_status) || fail "expected a bidi override in a title or description to succeed, got: $output"
+case "$output" in
+  *"$rlo"*) fail "expected no U+202E byte in the output, got: $output" ;;
+esac
+assert_contains "$output" "#10 Add widget (1d old)" "bidi override stripped from an issue title, age field intact"
+assert_contains "$output" "#35 Fix bug (draft, 1d old)" "bidi override stripped from a PR title, draft/age fields intact"
+assert_contains "$output" "    How should this be split?" "bidi override stripped from a draft's question line"
+echo "✓ a Unicode bidi override in a title or description is stripped before it reaches the terminal"
+
 # --- paused ---
 reset_fixtures
 output=$(STUB_GH_VARIABLES="HARNESS_PAUSED" STUB_GH_PAUSED_VALUE=true run_status) ||
