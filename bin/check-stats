@@ -222,6 +222,22 @@ esac
 assert_contains "$output" "#80 Feat [31madd x -> https://github.com/o/r/pull/81" "ESC byte stripped from a reverted PR's title"
 echo "✓ an ESC sequence in a reverted PR's title is stripped before it reaches the terminal"
 
+# --- a Unicode bidi override in a reverted PR's title must never reach the
+# terminal: anyone who can open a PR can put a U+202E (right-to-left
+# override) in its title, which would otherwise render the fields after it
+# reversed or out of place ---
+reset_fixtures
+rlo=$'\xe2\x80\xae'
+pr_rlo_orig=$(pr 90 "Feat ${rlo}add x" "claude/add-rlo-x" closed 2026-10-05T00:00:00Z false sha-rlo-x 2026-10-05T00:00:00Z '[]')
+pr_rlo_revert=$(pr 91 'Revert "Feat '"${rlo}"'add x"' "human/revert-rlo" closed 2026-10-06T00:00:00Z false sha-rlo-revert 2026-10-06T00:00:00Z '[]')
+jq -s '.' <(echo "$pr_rlo_orig") <(echo "$pr_rlo_revert") > "$fixtures/pulls-page-1.json"
+output=$(run_stats) || fail "expected a bidi override in a revert title to succeed, got: $output"
+case "$output" in
+  *"$rlo"*) fail "expected no U+202E byte in the output, got: $output" ;;
+esac
+assert_contains "$output" "#90 Feat add x -> https://github.com/o/r/pull/91" "bidi override stripped from a reverted PR's title"
+echo "✓ a Unicode bidi override in a reverted PR's title is stripped before it reaches the terminal"
+
 # --- --since narrows the window ---
 reset_fixtures
 pr_recent=$(pr 30 "Feat: recent" "claude/recent" closed 2026-10-28T00:00:00Z false sha-recent 2026-10-28T00:00:00Z '[]')
