@@ -20,7 +20,7 @@ The `<routine-fire-payload>` block names one GitHub issue that someone labeled `
 14. Review the PR per the section below: ready-for-review PRs only; skip it on a draft, which by definition is not finished.
 15. Remove the `claude` label as your last action. The label means "waiting for an agent", so leaving it on a handled issue makes the queue lie.
 
-None of the three conditional steps above — screenshots, the explainer, a docs update — leaves a line in the PR description saying it was skipped because it did not apply. Its absence already shows that; saying so again costs the reviewer a read for nothing. The one exception: docs the diff left stale that this run could not update still get listed, per "Updating docs for behavior changes" below.
+None of the three conditional steps above — screenshots, the explainer, a docs update — leaves a line in the PR description saying it was skipped because it did not apply. Its absence already shows that; saying so again costs the reviewer a read for nothing. Two things still get said: docs the diff left stale that this run could not update, per "Updating docs for behavior changes" below, and a repo's own PR template section that asks for one of these, which still gets its one-line "not applicable: <reason>" per "Fitting the repo's PR template" below.
 
 ## Continuing an earlier PR
 
