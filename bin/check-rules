@@ -439,6 +439,13 @@ CHECKS = [
         "issue-to-pr.md should still require removing the claude label as the last action",
     ),
     (
+        "conditional-steps-silent-when-skipped",
+        "leaves a line in the PR description saying it was skipped because it did not apply" in ISSUE_TO_PR
+        and "and the PR description says nothing about docs." not in ISSUE_TO_PR,
+        "issue-to-pr.md should ban announcing a skipped conditional step (screenshots, explainer, docs) in the PR "
+        "description, once, instead of repeating the old docs-only version of that sentence",
+    ),
+    (
         "check-earlier-pr-before-writing-code",
         "Before writing any code, check whether an earlier run already opened a pull request for this issue." in ISSUE_TO_PR,
         "issue-to-pr.md should still require checking for an earlier run's open PR before writing code",

@@ -20,6 +20,8 @@ The `<routine-fire-payload>` block names one GitHub issue that someone labeled `
 14. Review the PR per the section below: ready-for-review PRs only; skip it on a draft, which by definition is not finished.
 15. Remove the `claude` label as your last action. The label means "waiting for an agent", so leaving it on a handled issue makes the queue lie.
 
+None of the three conditional steps above — screenshots, the explainer, a docs update — leaves a line in the PR description saying it was skipped because it did not apply. Its absence already shows that; saying so again costs the reviewer a read for nothing. The one exception: docs the diff left stale that this run could not update still get listed, per "Updating docs for behavior changes" below.
+
 ## Continuing an earlier PR
 
 A re-applied `claude` label often means a run already touched this issue: one that died before pushing, a reviewer who just answered a draft's question, or a split run whose remainder is waiting. Before reproducing the problem or writing any code, look for that earlier work: search for an open pull request that names this issue in a `Fixes #<issue-number>` line (or another closing keyword) in its description, and read this issue's own comments for a link to one left by an earlier run. A PR's GitHub author does not tell a human-opened PR apart from an earlier run's: a cloud session acts under the repository owner's own account, so both show the same author. Use the branch name instead: an earlier run's PR sits on a branch starting with `claude/`; any other branch means a human opened it.
@@ -48,7 +50,7 @@ A diff that changes a flag, a default, or an output format leaves the repo's own
 
 Update only the text that described the behavior the diff changed. Do not rewrite or reformat a doc beyond that, and add no new doc file unless the issue asks for one.
 
-A run that changes no user-visible behavior — an internal refactor, a test-only change — skips this step entirely, and the PR description says nothing about docs.
+A run that changes no user-visible behavior — an internal refactor, a test-only change — skips this step entirely.
 
 When you find docs you believe are stale but cannot update within scope, list them in the PR description instead of editing them.
 
