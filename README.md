@@ -141,3 +141,5 @@ It removes the harness files and the `CLAUDE.md` import, leaving the rest of `CL
 ## License
 
 [MIT](LICENSE). The CLI and the files it installs are yours to use, edit and redistribute. `harness use` doesn't copy this `LICENSE`, so if you pass the harness files on, carry the copyright and permission notice with them.
+
+Read more in [How the harness works](docs/how-it-works.md).
