@@ -213,7 +213,7 @@ ensure_harness_labels() {
   labels=$(gh_label_names) || return 1
   for entry in "${HARNESS_LABELS[@]}"; do
     IFS='|' read -r name color description <<< "$entry"
-    echo "$labels" | grep -qxF "$name" && continue
+    grep -qxF "$name" <<<"$labels" && continue
     gh label create "$name" --color "$color" --description "$description" >/dev/null 2>&1 || all_ok=1
   done
   return "$all_ok"
@@ -323,7 +323,7 @@ require_known_release() {
     echo "Could not list releases at $(harness_tags_url)" >&2
     exit 1
   fi
-  if ! echo "$tags" | grep -qxF "$tag"; then
+  if ! grep -qxF "$tag" <<<"$tags"; then
     echo "No such release: ${tag#v}" >&2
     exit 1
   fi
@@ -1036,7 +1036,7 @@ harness_paused_reading() {
     echo "could not list variables"
     return 1
   fi
-  if ! echo "$variables" | grep -qxF HARNESS_PAUSED; then
+  if ! grep -qxF HARNESS_PAUSED <<<"$variables"; then
     echo "not-paused"
     return 0
   fi
@@ -1397,7 +1397,7 @@ cmd_doctor() {
     if labels=$(gh_label_names); then
       for entry in "${HARNESS_LABELS[@]}"; do
         IFS='|' read -r name color description <<< "$entry"
-        if echo "$labels" | grep -qxF "$name"; then
+        if grep -qxF "$name" <<<"$labels"; then
           ok "$name label exists"
         else
           bad "$name label is missing; run: gh label create \"$name\" --color $color --description \"$description\" --force"
@@ -1414,7 +1414,7 @@ cmd_doctor() {
     # Variables/Secrets scope) is a lookup problem, not evidence the variable
     # or secret is unset, so it must skip rather than report a false failure.
     if variables=$(gh variable list --json name --jq '.[].name' 2>/dev/null); then
-      if echo "$variables" | grep -qxF CLAUDE_ROUTINE_ID; then
+      if grep -qxF CLAUDE_ROUTINE_ID <<<"$variables"; then
         ok "CLAUDE_ROUTINE_ID variable is set"
       else
         bad "CLAUDE_ROUTINE_ID variable is not set; see $HARNESS_README#3-set-two-repo-values"
@@ -1435,7 +1435,7 @@ cmd_doctor() {
     fi
 
     if secrets=$(gh secret list --json name --jq '.[].name' 2>/dev/null); then
-      if echo "$secrets" | grep -qxF CLAUDE_ROUTINE_TOKEN; then
+      if grep -qxF CLAUDE_ROUTINE_TOKEN <<<"$secrets"; then
         ok "CLAUDE_ROUTINE_TOKEN secret is set"
       else
         bad "CLAUDE_ROUTINE_TOKEN secret is not set; see $HARNESS_README#3-set-two-repo-values"
@@ -1450,7 +1450,7 @@ cmd_doctor() {
     if default_branch=$(gh api 'repos/{owner}/{repo}' --jq .default_branch 2>/dev/null) && [ -n "$default_branch" ] &&
       default_branch_tree=$(gh api "repos/{owner}/{repo}/git/trees/$default_branch?recursive=true" --jq '.tree[].path' 2>/dev/null); then
       for f in "${HARNESS_FILES[@]}"; do
-        if printf '%s\n' "$default_branch_tree" | grep -qxF "$f"; then
+        if grep -qxF "$f" <<<"$default_branch_tree"; then
           ok "$f exists on the default branch ($default_branch)"
         else
           bad "$f is missing on the default branch ($default_branch); merge the harness files to $default_branch"

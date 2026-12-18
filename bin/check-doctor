@@ -454,6 +454,17 @@ fi
 assert_contains "$output" '✗ .claude/harness-rules.md is missing on the default branch (main); merge the harness files to main' "file missing on default branch"
 echo "✓ a harness file missing from the default branch fails the check that names it"
 
+# --- a default branch file list larger than a pipe buffer (64 KB) ---
+repo="$scratch/large-default-branch"
+build_healthy_repo "$repo"
+large_tree=$(printf '%s\n' "${HARNESS_FILES[@]}"; printf 'src/components/feature/some_file_%s.ts\n' {1..2200})
+[ "${#large_tree}" -gt 70000 ] || fail "expected the large tree to exceed a pipe buffer, got ${#large_tree} bytes"
+if ! output=$(STUB_GH_TREE="$large_tree" run_doctor "$repo"); then
+  echo "$output" >&2
+  fail "expected harness doctor to find the harness files on a default branch with thousands of files"
+fi
+echo "✓ harness files are found on a default branch with thousands of files"
+
 # --- default branch lookup fails (no network, no remote) ---
 repo="$scratch/default-branch-lookup-fails"
 build_healthy_repo "$repo"
