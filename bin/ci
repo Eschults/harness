@@ -25,13 +25,13 @@ done
 [ "$shellcheck_failed" -eq 0 ] || exit 1
 echo
 
-# Under pipefail, grep -q can exit before the writer finishes and fail an assertion that matched.
-if piped_assertions=$(grep -nE '\| *grep -[A-Za-z]*q' bin/check-* bin/lib/check-helpers.sh); then
-  echo "✗ piped grep -q in a check script; use grep -q ... <<<\"\$output\" instead:"
-  echo "$piped_assertions"
+# Under pipefail, grep -q can exit before the writer finishes and report a match as a miss.
+if piped_greps=$(grep -nE '\| *grep -[A-Za-z]*q' install.sh bin/harness bin/harness-cli bin/harness-upgrade bin/release bin/check-* bin/lib/*.sh); then
+  echo "✗ piped grep -q; use grep -q ... <<<\"\$output\" instead:"
+  echo "$piped_greps"
   exit 1
 fi
-echo "✓ no check script pipes into grep -q"
+echo "✓ no script pipes into grep -q"
 echo
 
 echo "Running the use/uninstall round trip"
