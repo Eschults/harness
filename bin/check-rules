@@ -1012,6 +1012,37 @@ CHECKS = [
         "issue-to-pr.md should still list the acceptance-criteria lines among the required PR content a template can't drop",
     ),
     (
+        "issue-to-pr-approach-bullets-vs-criteria-split",
+        "the approach bullets carry the root cause or approach — the why and the how an acceptance-criteria line does not "
+        "show — and the acceptance-criteria lines carry what was delivered, with its evidence. A change an "
+        "acceptance-criteria line already states gets no approach bullet of its own." in ISSUE_TO_PR,
+        "issue-to-pr.md should still split the approach bullets (why/how) from the acceptance-criteria lines (what, with "
+        "evidence), banning a bullet for a change a criterion line already states",
+    ),
+    (
+        "issue-to-pr-no-criteria-approach-bullets-list-changes",
+        "When the issue carries no acceptance-criteria checklist, the approach bullets still list the main changes, since "
+        "nothing else in the description does." in ISSUE_TO_PR,
+        "issue-to-pr.md should still require the approach bullets to list the main changes when the issue has no "
+        "acceptance-criteria checklist",
+    ),
+    (
+        "issue-to-pr-template-changes-section-no-criteria-repeat",
+        "A section asking for Changes or a Summary takes the approach bullets, not the acceptance-criteria lines — those "
+        'still get their own line or section per "Acceptance criteria" above, never folded into Changes or Summary where '
+        "they would repeat the approach bullets." in ISSUE_TO_PR,
+        "issue-to-pr.md should still fill a template's Changes/Summary section with the approach bullets, not the "
+        "acceptance-criteria lines",
+    ),
+    (
+        "harness-rules-approach-bullets-vs-criteria-split",
+        "A change an acceptance-criteria line already states gets no approach bullet of its own; when the issue carries "
+        "no acceptance-criteria checklist, the approach bullets still list the main changes, since nothing else in the "
+        "description does." in HARNESS_RULES,
+        "harness-rules.md's Pull requests section should still ban an approach bullet for a change a criterion line "
+        "already states, and still require the bullets to list changes when there is no checklist",
+    ),
+    (
         "issue-to-pr-review-subagent-flags-unmet-criteria",
         "Also tell it to check the PR description's acceptance-criteria lines against the diff, flag any criterion marked met "
         "that the diff does not actually meet" in ISSUE_TO_PR,
