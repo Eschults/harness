@@ -1043,6 +1043,20 @@ CHECKS = [
         "already states, and still require the bullets to list changes when there is no checklist",
     ),
     (
+        "issue-to-pr-approach-bullets-floor-protection",
+        "When applying that ban would leave fewer than two bullets, the 2-4 bullet floor wins: keep enough bullets to say "
+        "the why or how, even if one sits close to a criterion line, rather than dropping below two." in ISSUE_TO_PR,
+        "issue-to-pr.md should still protect the 2-4 bullet floor when the no-restating ban would otherwise drop below "
+        "two bullets",
+    ),
+    (
+        "harness-rules-approach-bullets-floor-protection",
+        "When applying that ban would leave fewer than two bullets, the 2-4 bullet floor wins: keep enough bullets to say "
+        "the why or how, even if one sits close to a criterion line, rather than dropping below two." in HARNESS_RULES,
+        "harness-rules.md's Pull requests section should still protect the 2-4 bullet floor when the no-restating ban "
+        "would otherwise drop below two bullets",
+    ),
+    (
         "issue-to-pr-review-subagent-flags-unmet-criteria",
         "Also tell it to check the PR description's acceptance-criteria lines against the diff, flag any criterion marked met "
         "that the diff does not actually meet" in ISSUE_TO_PR,

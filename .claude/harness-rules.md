@@ -26,7 +26,7 @@ Two lists below are easy to confuse and are not the same thing. **Never edit** i
 - Never call your own work reviewed, approved, or safe to merge. A review you ran on your own diff is a self-review; say so, and say what it did not check.
 - Title format: `Fix: <summary>` or `Feat: <summary>`.
 - Include "Fixes #<issue-number>" in the description when applicable.
-- Describe root cause (bugs) or approach (features) in 2-4 bullets: the why and the how an acceptance-criteria line does not show. A change an acceptance-criteria line already states gets no approach bullet of its own; when the issue carries no acceptance-criteria checklist, the approach bullets still list the main changes, since nothing else in the description does.
+- Describe root cause (bugs) or approach (features) in 2-4 bullets: the why and the how an acceptance-criteria line does not show. A change an acceptance-criteria line already states gets no approach bullet of its own; when the issue carries no acceptance-criteria checklist, the approach bullets still list the main changes, since nothing else in the description does. When applying that ban would leave fewer than two bullets, the 2-4 bullet floor wins: keep enough bullets to say the why or how, even if one sits close to a criterion line, rather than dropping below two.
 - Screenshots committed for review, marked as such in the description, are not part of the change. Remove them when the reviewer asks, whether or not this run committed them.
 - Explainers make no claim the code does not support, and are marked as not part of the change — the reviewer is being asked to accept the diff, not the prose.
 
