@@ -21,7 +21,7 @@ Plus the `harness` CLI, which adds, checks, switches and removes the harness in 
 Every autonomous run, including Auto-fix sessions, follows [`.claude/harness-rules.md`](../.claude/harness-rules.md). One line per section, the agent:
 
 <!-- guardrails:start (one bullet per .claude/harness-rules.md section; see bin/sync-guardrails) -->
-- **[Scope discipline](../.claude/harness-rules.md#scope-discipline)**: Touches only what the task needs, never edits security-sensitive or infra files without approval, and keeps diffs around 600 lines. <!-- rules-fingerprint: 70b78e155a17 -->
+- **[Scope discipline](../.claude/harness-rules.md#scope-discipline)**: Touches only what the task needs, never edits security-sensitive or infra files without approval, and keeps diffs around 600 lines. <!-- rules-fingerprint: b3d4e2d20f20 -->
 - **[Testing](../.claude/harness-rules.md#testing)**: Adds a regression test for every fix, proven to fail without it, and tests for every feature, and opens no PR with a failing suite. <!-- rules-fingerprint: b8e638d7a0ef -->
 - **[Pull requests](../.claude/harness-rules.md#pull-requests)**: Never approves, merges, marks someone else's draft ready, or rewrites commits it did not write. Says nothing twice in a description, and marks screenshots and explainers as not part of the change. <!-- rules-fingerprint: 6034585ad6ff -->
 - **[Risk tiers](../.claude/harness-rules.md#risk-tiers)**: Labels every PR `risk:low`, `risk:medium`, or `risk:high` from what it touches, and never approves or merges regardless of the tier. <!-- rules-fingerprint: 3e60055b8de5 -->
