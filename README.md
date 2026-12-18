@@ -99,18 +99,22 @@ Read CLAUDE.md and .claude/prompts/next-to-build.md, and follow both exactly.
 
 Set the trigger to **Schedule** at whatever frequency suits your team, leave **Auto-fix pull requests** off (it opens no PRs), and turn **Notifications** on. It needs no workflow and no second token.
 
-Add a `## Next to build` section to your `CLAUDE.md` to steer it toward focus areas or away from off-limits ones; see [This repo's additions](.claude/harness-rules.md#this-repos-additions).
+Three optional sections in your `CLAUDE.md` make runs better; see [This repo's additions](.claude/harness-rules.md#this-repos-additions) for examples:
+
+- `## Next to build`: the goal or focus areas to aim for, and the off-limits ones.
+- `## Production data`: how to get a dump or an analytics export, so ideas come from what people really do. Remove personal data from it first.
+- `## Screenshots`: how to get images of your UI. Cloud sessions run on Linux, so an iOS app needs a CI workflow on a Mac.
 
 ## What a run does
 
-- **Opens a PR ready for review**, with each of the issue's acceptance criteria listed as met or not and the docs it affects updated.
-- **Or opens a draft PR asking one question** when it can't finish without a human. Answer on the PR and the same session picks up from there. It only comments on the issue, with no PR, when there is nothing to do, for example because the work already exists.
-- **Publishes an explainer page** (a Claude artifact) for behavior changes that aren't low-risk, opening with a plain-language TL;DR, then how the area works today, what the PR changes, and where to start reading the diff. It is laid out for scanning, per Nielsen Norman Group's guidelines. When it can't publish one, it puts a Mermaid diagram in the PR description instead.
+- **Opens a PR ready for review**, with a description that fits on one screen, embedded screenshots of UI changes, and the docs it affects updated. It ticks the acceptance criteria it met on the issue, and puts the evidence in a comment there.
+- **Or opens a draft PR asking one question** when it can't finish without a human. Answer on the PR and the same session picks up from there. When there is nothing to change, for example because the work already exists, the draft explains why and asks you to close it.
+- **Publishes an explainer page** (a Claude artifact) for behavior changes that aren't low-risk, opening with a plain-language TL;DR and a before/after example, then how the area works today, what the PR changes, and where to start reading the diff. It is laid out for scanning, per Nielsen Norman Group's guidelines. When it can't publish one, it puts a Mermaid diagram in the PR description instead.
 - **Reviews itself** with a fresh subagent running `/code-review` and `/security-review`, then posts what it found, fixed and left for you. A blocking finding it can't fix turns the PR back into a draft.
 - **Hands over cleanly**: you can take over any run from claude.ai or with `claude --teleport`.
 - **Keeps going after it exits**: with Auto-fix on, failing CI and review comments resume the session.
 
-The optional "Next to build" routine runs on a schedule, works out what the repo should gain next, and files it as a `claude`-labeled issue.
+The optional "Next to build" routine runs on a schedule, works out what the people who use the project need most, from production data when it can, and files it as a `claude`-labeled issue.
 
 Every run follows [`.claude/harness-rules.md`](.claude/harness-rules.md): it never approves or merges, labels each PR with a risk tier, and stops to ask instead of guessing on auth, payments, PII or schema changes. Your own rules go in `CLAUDE.md`.
 

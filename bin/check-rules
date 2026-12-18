@@ -487,8 +487,10 @@ CHECKS = [
     ),
     (
         "no-question-in-issue-comment",
-        "A question never goes in an issue comment instead of a draft." in ISSUE_TO_PR,
-        "issue-to-pr.md should still forbid asking a question in an issue comment instead of a draft",
+        "Never put a question or a finding in an issue comment instead of a draft." in ISSUE_TO_PR
+        and "**Nothing to change**, such as when the outcome already exists, is a Draft too" in ISSUE_TO_PR
+        and "**No PR**" not in ISSUE_TO_PR,
+        "issue-to-pr.md should still end every run in a PR, with questions and nothing-to-change findings on a draft, never only in an issue comment",
     ),
     (
         "draft-handoff-answer-on-pr",
@@ -531,9 +533,9 @@ CHECKS = [
         "issue-to-pr.md should still explain that this check is narrower than reproducing the problem, since a merged fix on the default branch is already caught there",
     ),
     (
-        "already-done-full-match-takes-no-pr",
-        "**Fully covered**: take the **No PR** outcome, naming the pull request or issue that covers it." in ISSUE_TO_PR,
-        "issue-to-pr.md should still require the No PR outcome, with the covering PR/issue named, when the issue's outcome is already fully there",
+        "already-done-full-match-takes-draft",
+        "**Fully covered**: take the **Draft** outcome for nothing to change, naming the pull request or issue that covers it." in ISSUE_TO_PR,
+        "issue-to-pr.md should still require a Draft explaining there is nothing to change, with the covering PR/issue named, when the issue's outcome is already fully there",
     ),
     (
         "already-done-partial-match-not-a-stop",
@@ -547,7 +549,7 @@ CHECKS = [
     ),
     (
         "review-delegates-to-fresh-subagent",
-        "Give it only the issue, the PR diff and description, `CLAUDE.md`, `.claude/harness-rules.md`, and the repo's `REVIEW.md` when it has one, and none of this session's reasoning." in ISSUE_TO_PR,
+        "Give it only the issue and its comments, the PR diff and description, `CLAUDE.md`, `.claude/harness-rules.md`, and the repo's `REVIEW.md` when it has one, and none of this session's reasoning." in ISSUE_TO_PR,
         "issue-to-pr.md should still require the review subagent to see only the issue, the PR diff, CLAUDE.md, harness-rules.md, and the repo's REVIEW.md when it has one, with none of the build session's reasoning",
     ),
     (
@@ -681,7 +683,7 @@ CHECKS = [
     (
         "explainer-link-carried-into-template-content-and-comment",
         "3. The explainer's link, when you published one." in ISSUE_TO_PR
-        and "and the explainer's link too when you published one." in ISSUE_TO_PR,
+        and "the PR's link, the explainer's link, then one short line per criterion" in ISSUE_TO_PR,
         "issue-to-pr.md should still carry the explainer's own link into the template's required content and the issue comment",
     ),
     (
@@ -707,7 +709,7 @@ CHECKS = [
     ),
     (
         "explainer-plain-language-opening-for-non-technical-reader",
-        "what changes for the people who use the product, and why. No code names, file paths, or jargon." in ISSUE_TO_PR,
+        "The first screen, for a reader outside engineering. No code names, file paths, or jargon." in ISSUE_TO_PR,
         "issue-to-pr.md should still require the plain-language opening to skip code names, file paths, and jargon",
     ),
     (
@@ -886,8 +888,8 @@ CHECKS = [
     ),
     (
         "review-feedback-updates-acceptance-criteria-lines",
-        "Any acceptance-criteria line whose status or evidence changed." in HARNESS_RULES,
-        "harness-rules.md should still require updating any acceptance-criteria line whose status or evidence a push changed",
+        "The issue's checkboxes and evidence comment, and the description's criteria line, when what is met or its evidence changed." in HARNESS_RULES,
+        "harness-rules.md should still require updating the issue's checkboxes and evidence comment when a push changes what is met",
     ),
     (
         "review-feedback-updates-docs-after-push",
@@ -943,8 +945,11 @@ CHECKS = [
     ),
     (
         "issue-to-pr-criteria-lines-met-or-not-met-with-evidence",
-        "write one line per criterion, in the issue's order: met, with its evidence, or not met, with the reason." in ISSUE_TO_PR,
-        "issue-to-pr.md should still require one PR description line per criterion, met with evidence or not met with a reason",
+        "**On the issue, tick each met item** in the body, and untick one that is no longer met." in ISSUE_TO_PR
+        and "change nothing in it but `[ ]` and `[x]`" in ISSUE_TO_PR
+        and "**Post one evidence comment on the issue**" in ISSUE_TO_PR
+        and "then each unmet criterion with its reason." in ISSUE_TO_PR,
+        "issue-to-pr.md should still tick met criteria on the issue, put evidence in one comment there, and leave only a count and the unmet ones in the PR description",
     ),
     (
         "issue-to-pr-unmet-criterion-blocks-ready-for-review",
@@ -953,31 +958,23 @@ CHECKS = [
     ),
     (
         "issue-to-pr-template-required-content-includes-criteria",
-        "the acceptance-criteria lines" in ISSUE_TO_PR,
+        "2-4 one-sentence bullets, and the acceptance-criteria line." in ISSUE_TO_PR,
         "issue-to-pr.md should still list the acceptance-criteria lines among the required PR content a template can't drop",
     ),
     (
         "issue-to-pr-template-changes-section-no-criteria-repeat",
-        "A Changes or Summary section takes the approach bullets, not the acceptance-criteria lines." in ISSUE_TO_PR,
-        "issue-to-pr.md should still fill a template's Changes/Summary section with the approach bullets, not the "
-        "acceptance-criteria lines",
+        "A Changes or Summary section takes the bullets. A section for acceptance criteria takes the one line." in ISSUE_TO_PR,
+        "issue-to-pr.md should still keep per-criterion evidence out of a repo's PR template sections",
     ),
     (
         "harness-rules-approach-bullets-vs-criteria-split",
-        "Do not repeat a change an acceptance-criteria line already states" in HARNESS_RULES
-        and "With no acceptance-criteria checklist, the bullets list the main changes too." in HARNESS_RULES,
-        "harness-rules.md's Pull requests section should still ban an approach bullet for a change a criterion line "
-        "already states, and still require the bullets to list changes when there is no checklist",
-    ),
-    (
-        "harness-rules-approach-bullets-floor-protection",
-        "unless that would leave fewer than two bullets." in HARNESS_RULES,
-        "harness-rules.md's Pull requests section should still protect the 2-4 bullet floor when the no-restating ban "
-        "would otherwise drop below two bullets",
+        "Keep the description to one screen." in HARNESS_RULES
+        and "in 2-4 one-sentence bullets. Test output, proofs, met criteria, and review history stay out." in HARNESS_RULES,
+        "harness-rules.md should still keep the PR description to one screen, without proofs, met criteria, or review history",
     ),
     (
         "issue-to-pr-review-subagent-flags-unmet-criteria",
-        "Flag any acceptance criterion marked met that the diff does not meet." in ISSUE_TO_PR,
+        "Flag any acceptance criterion ticked on the issue that the diff does not meet." in ISSUE_TO_PR,
         "issue-to-pr.md should still tell the fresh review subagent to flag any acceptance criterion marked met that the diff does not meet",
     ),
     (
@@ -1017,16 +1014,9 @@ CHECKS = [
         "issue-to-pr.md should still require the test-proof check to leave no committed revert or pushed commit of its own",
     ),
     (
-        "issue-to-pr-template-required-content-includes-test-proof",
-        "proof for a test no criterion covers" in ISSUE_TO_PR,
-        "issue-to-pr.md should still list a test's own proof line (for a test no criterion covers) among the required PR "
-        "content a template can't drop",
-    ),
-    (
         "harness-rules-testing-names-regression-test-proof",
-        "State each test's proof (the failure it produced without the fix) once in the description: on the acceptance-criteria line it backs, or on its own line when no criterion covers it." in HARNESS_RULES,
-        "harness-rules.md's Testing section should still require each test's proof to appear once, on its acceptance-criteria "
-        "line or, failing that, its own line",
+        "Record each test's proof (the failure it produced without the fix) once, in the evidence comment on the issue, never in the PR description." in HARNESS_RULES,
+        "harness-rules.md should still require each test's proof once, in the issue's evidence comment, never in the PR description",
     ),
     (
         "harness-rules-testing-regression-test-proof-procedure",
@@ -1036,7 +1026,7 @@ CHECKS = [
     ),
     (
         "issue-to-pr-review-subagent-verifies-test-proof",
-        "Run each test the description offers as proof against the code without the fix, and flag any that does not fail there." in ISSUE_TO_PR,
+        "Run each test the evidence comment offers as proof against the code without the fix, and flag any that does not fail there." in ISSUE_TO_PR,
         "issue-to-pr.md should still tell the fresh review subagent to re-verify each test's proof against reality, wherever "
         "it sits in the description, not just trust it",
     ),
@@ -1055,6 +1045,59 @@ CHECKS = [
         "docs-never-approves-any-tier",
         "The harness never approves or merges any of them, whatever the tier" in GUARDRAILS_DOC,
         f"{GUARDRAILS_DOC_PATH} should still say the harness never approves or merges any PR, whatever its risk tier",
+    ),
+    (
+        "pr-description-one-screen",
+        "Keep it to one screen:" in ISSUE_TO_PR
+        and "cut anything the diff, the issue, or the explainer already says." in ISSUE_TO_PR,
+        "issue-to-pr.md should still keep the PR description to one screen",
+    ),
+    (
+        "ui-change-embeds-screenshots",
+        "A change visible in a UI shows its screenshots in the description, embedded as images." in HARNESS_RULES,
+        "harness-rules.md should still require embedded screenshots for a UI change",
+    ),
+    (
+        "screenshots-tries-repo-way-session-then-ci",
+        "1. The way the repo's `CLAUDE.md` names." in ISSUE_TO_PR
+        and "2. Render the UI in this session" in ISSUE_TO_PR
+        and "3. Use the repo's CI, when a workflow takes screenshots on request" in ISSUE_TO_PR,
+        "issue-to-pr.md should still try every way to get screenshots, CI included",
+    ),
+    (
+        "screenshots-missing-is-said",
+        "Screenshots missing: <reason>" in ISSUE_TO_PR
+        and 'they are not "not applicable"' in ISSUE_TO_PR,
+        "issue-to-pr.md should still say when a visible change has no screenshots, instead of calling them not applicable",
+    ),
+    (
+        "explainer-opens-on-a-concrete-example",
+        "**One concrete example, before and after, as the user sees it**" in ISSUE_TO_PR
+        and "Check the first screen alone" in ISSUE_TO_PR,
+        "issue-to-pr.md should still open explainers on a concrete before/after example that stands alone",
+    ),
+    (
+        "next-to-build-steps-back-to-user-needs",
+        "## Step back to what users need" in NEXT_TO_BUILD
+        and "get it and query it" in NEXT_TO_BUILD
+        and "Look at the last 10 issues filed." in NEXT_TO_BUILD,
+        "next-to-build.md should still start from users, production data, and recent issues before looking for candidates",
+    ),
+    (
+        "next-to-build-compares-candidates-by-impact",
+        "Write down at least three candidates" in NEXT_TO_BUILD
+        and "Pick the one that changes the most for the most users, not the easiest or the safest." in NEXT_TO_BUILD,
+        "next-to-build.md should still compare candidates and pick by impact, not ease",
+    ),
+    (
+        "next-to-build-slices-big-ideas",
+        "Never drop a bigger idea for its size" in NEXT_TO_BUILD,
+        "next-to-build.md should still file a first slice of a big idea instead of dropping it",
+    ),
+    (
+        "production-data-read-only-no-personal-data",
+        "never write to production, and never put personal data in an issue, a PR, or an explainer." in HARNESS_RULES,
+        "harness-rules.md should still keep production data read-only and personal data out of issues, PRs, and explainers",
     ),
 ]
 CHECKS.extend(_link_checks("README.md", README))

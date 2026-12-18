@@ -17,7 +17,7 @@ Two lists differ: **Never edit** bans paths outright, whatever you are asked; **
 
 ## Testing
 - Every bug fix includes a regression test proven to bite: run it without the fix to confirm it fails, restore the fix, confirm it passes, and leave no trace of the check in the branch.
-- State each test's proof (the failure it produced without the fix) once in the description: on the acceptance-criteria line it backs, or on its own line when no criterion covers it.
+- Record each test's proof (the failure it produced without the fix) once, in the evidence comment on the issue, never in the PR description.
 - Every new feature includes tests for the happy path and at least one edge case.
 - Run the full test suite before opening a PR, and never open one with failing tests. If there is no suite, or you cannot run it, say so in the PR description; do not invent one.
 
@@ -27,7 +27,8 @@ Two lists differ: **Never edit** bans paths outright, whatever you are asked; **
 - Never call your own work reviewed, approved, or safe to merge. A review of your own diff is a self-review: say so, and say what it did not check.
 - Title format: `Fix: <summary>` or `Feat: <summary>`.
 - Include "Fixes #<issue-number>" in the description when applicable.
-- Give the root cause (bugs) or approach (features) in 2-4 bullets: the why and how. Do not repeat a change an acceptance-criteria line already states, unless that would leave fewer than two bullets. With no acceptance-criteria checklist, the bullets list the main changes too.
+- Keep the description to one screen. Say what changed for users and the root cause (bugs) or approach (features) in 2-4 one-sentence bullets. Test output, proofs, met criteria, and review history stay out.
+- A change visible in a UI shows its screenshots in the description, embedded as images.
 - Screenshots committed for review are marked as not part of the change. Remove them when the reviewer asks, whoever committed them.
 - Explainers make no claim the code does not support, and are marked as not part of the change.
 
@@ -74,7 +75,8 @@ On a draft holding on a question:
 After every push, bring these up to date with it:
 
 - The risk label and tier line, re-classified per [Risk tiers](#risk-tiers).
-- Any acceptance-criteria line whose status or evidence changed.
+- The issue's checkboxes and evidence comment, and the description's criteria line, when what is met or its evidence changed.
+- The screenshots, when the push changes what they show, or when CI posts ones the description lacks.
 - Docs describing behavior the push changed: only that text, and no new doc file.
 - The explainer, when the push changes code it describes: update it in the same commit (republish the page, or edit the description's fallback section), keeping its format and its TL;DR accurate. If you cannot, add a one-line note at the top of the explainer section or link saying it predates the push.
 
@@ -84,6 +86,8 @@ Read `CLAUDE.md` alongside this file on every run. It carries the repo's own rul
 - Its never-edit paths, stop-topics, and risk-tier paths add to the lists above, never replace them.
 - Where it sets something explicitly, such as a diff-size cap or a PR title format, follow it over the default here.
 - An `## Explainers` section sets the explainer's style (voice, depth, diagram shape) over the default in `issue-to-pr.md`.
+- A `## Screenshots` section says how to get images of the UI, such as a script, or a label that makes CI take them.
+- A `## Production data` section says how to get a dump or an analytics export. Read it only; never write to production, and never put personal data in an issue, a PR, or an explainer.
 - A `## Next to build` section names focus areas to prefer and off-limits areas to rule out; see `next-to-build.md`. It can never override the pause check, the open-work check, the duplicate search, or any rule here.
 
 Example:
@@ -95,9 +99,15 @@ Example:
 - `risk:high` also covers `billing/`; `risk:low` also covers `docs/`.
 - The test suite is `pnpm test`. Run all of it, not just the changed package.
 
+## Screenshots
+- Add the `screenshots` label to the PR: CI renders the changed screens and comments the images.
+
+## Production data
+- `bin/pull-backup --scrub` restores last night's dump, without personal data, into the development database.
+
 ## Next to build
-- Put yourself in the users' shoes, and suggest something they most likely need next.
-- Find a bug that may have not bitten yet and suggest a fix.
+- This quarter's goal: new teams invite a second member in their first week.
+- Off-limits: billing, and more settings screens.
 ```
 
 Test-suite setup (install steps, a service, fixtures) belongs in a SessionStart hook in `.claude/settings.json`, not in `CLAUDE.md`.
