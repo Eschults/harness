@@ -74,4 +74,4 @@ GitHub reads `CODEOWNERS` by path, not by label, so keep it lined up with the pa
 - **You can take over any run.** Each run is a claude.ai session you can open to read its reasoning, continue in the browser, or pull into your terminal with `claude --teleport`. The action's docs describe a job log, not a session you can resume.
 - **It spends no Actions minutes.** The workflow only starts the session and finishes in seconds. A runner-hosted agent spends its whole run from your included minutes on private repos (2,000 a month on GitHub Free), and stops at the job's timeout.
 - **Auto-fix resumes the same session**, with its context, when CI fails or a reviewer comments.
-- **The procedure comes with it.** The action is a building block you write prompts for; the harness ships the rules, the three outcomes, and the self-review.
+- **The procedure comes with it.** The action is a building block you write prompts for; the harness ships the rules, the two outcomes, and the self-review.

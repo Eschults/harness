@@ -14,7 +14,7 @@ List open issues labeled `claude` and open pull requests from `claude/` branches
 
 ## Learn from past runs
 
-- Skim the titles of the 20 most recently closed not-planned issues and unmerged `claude/` pull requests, to see which directions humans turned down.
+- Skim the titles of the 20 most recently closed not-planned issues and unmerged `claude/` pull requests, to see which directions humans turned down. A closed draft that found nothing to change is not a rejection.
 - On the 10 most recently merged or closed `claude/` pull requests, paging as needed, read every review comment and thread, plus any commit not authored by Claude, which is a human's.
 - A correction that recurs across two or more of those pull requests is a candidate. A one-off is not.
 - If the only fix for a recurring correction is editing `.claude/harness-rules.md` or `CLAUDE.md`, which a run in an adopter repo must not do, file nothing for it. Name it in the run summary, with the pull request links, for a human to take.

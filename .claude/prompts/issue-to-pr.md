@@ -15,7 +15,7 @@ The task for the routine fired by `.github/workflows/claude.yml`. The `<routine-
 9. [Update the docs](#updating-docs-for-behavior-changes) that describe what changed.
 10. [Prove every test](#proving-a-new-test-actually-bites) this run added or changed.
 11. Check the build against every [acceptance criterion](#acceptance-criteria).
-12. Open the PR with one of [the three outcomes](#the-three-outcomes), following [The PR description](#the-pr-description), with its risk label. On the issue, tick what is met and post the [evidence comment](#acceptance-criteria), or [hand off](#handing-off-a-draft) a draft.
+12. Open the PR with one of [the two outcomes](#the-two-outcomes), following [The PR description](#the-pr-description), with its risk label. On the issue, tick what is met and post the [evidence comment](#acceptance-criteria), or [hand off](#handing-off-a-draft) a draft.
 13. If the PR is ready for review, [review it](#review). Skip this on a draft.
 14. Remove the `claude` label as your last action: it means "waiting for an agent".
 
@@ -37,7 +37,7 @@ Search for an open pull request that names this issue with a closing keyword (`F
 Look at the open issues and pull requests for another one describing the same change for the same person. (Step 4 catches a fix already on the default branch.)
 
 - **Nothing found**: proceed.
-- **Fully covered**: take the **No PR** outcome, naming the pull request or issue that covers it.
+- **Fully covered**: take the **Draft** outcome for nothing to change, naming the pull request or issue that covers it.
 - **Partly covered**: build the missing part, and say in the PR description what already existed.
 
 ## Splitting oversized work
@@ -111,13 +111,14 @@ Publish the explainer as a page and link it in the description. Only when the se
 - **In the PR description**, write one line: "Acceptance criteria: 5 of 6 met", linked to the evidence comment, then each unmet criterion with its reason.
 - **An unmet criterion** never reaches a ready-for-review PR unless it belongs to a slice left for later. Meet it, or take the Draft outcome with it as the blocker.
 
-## The three outcomes
+## The two outcomes
 
-Every run ends in exactly one:
+Every run that does new work on an issue ends in a PR, in one of two states:
 
 - **Ready for review**: the default. The change is complete and nothing is left to decide.
 - **Draft**: the run cannot finish until a human answers one clear question, including whenever the rules say to stop rather than guess. Open it even with no change to show, on an empty commit: an answer on the draft resumes this session through Auto-fix, with all its context. When the rules say to push no code for the topic, the draft holds only that empty commit. Then [hand off](#handing-off-a-draft).
-- **No PR**: there is nothing to change and nothing to ask, such as when the outcome already exists. Comment what you found on the issue, and remove the `claude` label. This is a success. A question never goes in an issue comment instead of a draft.
+  - **Nothing to change**, such as when the outcome already exists, is a Draft too, on an empty commit. Explain what you found, with the evidence, and ask: "Nothing to change: close this and the issue, or what is still missing?" This is a success, not a failure.
+  - Never put a question or a finding in an issue comment instead of a draft.
 
 ## The PR description
 

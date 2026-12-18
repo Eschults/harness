@@ -487,8 +487,10 @@ CHECKS = [
     ),
     (
         "no-question-in-issue-comment",
-        "A question never goes in an issue comment instead of a draft." in ISSUE_TO_PR,
-        "issue-to-pr.md should still forbid asking a question in an issue comment instead of a draft",
+        "Never put a question or a finding in an issue comment instead of a draft." in ISSUE_TO_PR
+        and "**Nothing to change**, such as when the outcome already exists, is a Draft too" in ISSUE_TO_PR
+        and "**No PR**" not in ISSUE_TO_PR,
+        "issue-to-pr.md should still end every run in a PR, with questions and nothing-to-change findings on a draft, never only in an issue comment",
     ),
     (
         "draft-handoff-answer-on-pr",
@@ -531,9 +533,9 @@ CHECKS = [
         "issue-to-pr.md should still explain that this check is narrower than reproducing the problem, since a merged fix on the default branch is already caught there",
     ),
     (
-        "already-done-full-match-takes-no-pr",
-        "**Fully covered**: take the **No PR** outcome, naming the pull request or issue that covers it." in ISSUE_TO_PR,
-        "issue-to-pr.md should still require the No PR outcome, with the covering PR/issue named, when the issue's outcome is already fully there",
+        "already-done-full-match-takes-draft",
+        "**Fully covered**: take the **Draft** outcome for nothing to change, naming the pull request or issue that covers it." in ISSUE_TO_PR,
+        "issue-to-pr.md should still require a Draft explaining there is nothing to change, with the covering PR/issue named, when the issue's outcome is already fully there",
     ),
     (
         "already-done-partial-match-not-a-stop",
