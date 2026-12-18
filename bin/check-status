@@ -104,7 +104,7 @@ run_status() {
 
 assert_contains() {
   local haystack=$1 needle=$2 context=$3
-  echo "$haystack" | grep -qF -- "$needle" || fail "$context: expected to find '$needle' in: $haystack"
+  grep -qF -- "$needle" <<<"$haystack" || fail "$context: expected to find '$needle' in: $haystack"
 }
 
 issue() {
@@ -128,7 +128,7 @@ assert_contains "$output" "Not paused." "empty paused line"
 assert_contains "$output" "Open issues labeled claude: 0" "empty issue count"
 assert_contains "$output" "Open claude/ pull requests: 0" "empty PR count"
 assert_contains "$output" "Nothing waiting on a human right now." "empty nothing-waiting line"
-echo "$output" | grep -qF "skip its next scheduled run" && fail "expected no skip-next-run line when nothing is waiting, got: $output"
+grep -qF "skip its next scheduled run" <<<"$output" && fail "expected no skip-next-run line when nothing is waiting, got: $output"
 echo "✓ nothing open reports zeroed lists and the nothing-waiting line"
 
 # --- non-empty: an open claude issue and a draft and a ready claude/ PR ---
@@ -145,7 +145,7 @@ assert_contains "$output" "#7 Add widget (3d old)" "issue age and title"
 assert_contains "$output" "Open claude/ pull requests: 2" "non-empty PR count excludes non-claude branch"
 assert_contains "$output" "#20 Feat: widget (draft, 2d old)" "draft PR line"
 assert_contains "$output" "#21 Fix: bug (ready for review, risk:low, 12h old)" "ready PR line with risk tier"
-echo "$output" | grep -qF "Human work" && fail "expected a PR not on a claude/ branch to be excluded, got: $output"
+grep -qF "Human work" <<<"$output" && fail "expected a PR not on a claude/ branch to be excluded, got: $output"
 assert_contains "$output" "Next to Build will skip its next scheduled run while either list above is non-empty." "skip-next-run line"
 echo "✓ open issues and claude/ PRs are listed with number, title, age, draft state, and risk tier; other branches excluded"
 
@@ -168,7 +168,7 @@ pr_question=$(pr 30 "Feat: widget" "claude/widget" true 2026-10-30T00:00:00Z '[]
 jq -s '.' <(echo "$pr_question") > "$fixtures/pulls-page-1.json"
 output=$(run_status) || fail "expected a draft with a question to succeed, got: $output"
 assert_contains "$output" "    How should this be split?" "draft question line, indented under the PR line"
-echo "$output" | grep -qF "More detail below." && fail "expected only the first non-empty line, got: $output"
+grep -qF "More detail below." <<<"$output" && fail "expected only the first non-empty line, got: $output"
 echo "✓ a draft's question line comes from the first non-empty line of its description"
 
 # --- a draft with an empty description prints no question line and does not fail ---
@@ -177,7 +177,7 @@ pr_empty=$(pr 31 "Feat: widget" "claude/widget" true 2026-10-30T00:00:00Z '[]' "
 jq -s '.' <(echo "$pr_empty") > "$fixtures/pulls-page-1.json"
 output=$(run_status) || fail "expected a draft with an empty description to succeed, got: $output"
 assert_contains "$output" "#31 Feat: widget (draft, 1d old)" "draft PR line with empty description"
-echo "$output" | grep -qE "^    " && fail "expected no indented question line for an empty description, got: $output"
+grep -qE "^    " <<<"$output" && fail "expected no indented question line for an empty description, got: $output"
 echo "✓ a draft with an empty description prints no question line and does not fail"
 
 # --- a long question is cut to fit one terminal line with a trailing … ---
@@ -187,7 +187,7 @@ pr_long=$(pr 32 "Feat: widget" "claude/widget" true 2026-10-30T00:00:00Z '[]' "$
 jq -s '.' <(echo "$pr_long") > "$fixtures/pulls-page-1.json"
 output=$(run_status) || fail "expected a draft with a long question to succeed, got: $output"
 assert_contains "$output" "    ${long_question:0:75}…" "long question cut to one line with a trailing …"
-echo "$output" | grep -qF "$long_question" && fail "expected the full question to be cut, got: $output"
+grep -qF "$long_question" <<<"$output" && fail "expected the full question to be cut, got: $output"
 echo "✓ a long question is cut to fit one terminal line with a trailing …"
 
 # --- a ready-for-review PR prints no question line even with a description ---
@@ -196,7 +196,7 @@ pr_ready=$(pr 33 "Fix: bug" "claude/fix-bug" false 2026-10-30T00:00:00Z '[]' "Sh
 jq -s '.' <(echo "$pr_ready") > "$fixtures/pulls-page-1.json"
 output=$(run_status) || fail "expected a ready PR with a description to succeed, got: $output"
 assert_contains "$output" "#33 Fix: bug (ready for review, 1d old)" "ready PR line unchanged"
-echo "$output" | grep -qF "Should this also cover the edge case?" && fail "expected a ready-for-review PR to print no question line, got: $output"
+grep -qF "Should this also cover the edge case?" <<<"$output" && fail "expected a ready-for-review PR to print no question line, got: $output"
 echo "✓ a ready-for-review PR prints no question line"
 
 # --- an ESC sequence in a title or description must never reach the

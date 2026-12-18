@@ -180,7 +180,7 @@ run_doctor() {
 
 assert_contains() {
   local output=$1 needle=$2 context=$3
-  echo "$output" | grep -qF -- "$needle" || fail "$context: expected output to contain '$needle', got: $output"
+  grep -qF -- "$needle" <<<"$output" || fail "$context: expected output to contain '$needle', got: $output"
 }
 
 # --- healthy install ---
@@ -190,7 +190,7 @@ if ! output=$(run_doctor "$repo"); then
   echo "$output" >&2
   fail "expected harness doctor to exit 0 against a healthy install"
 fi
-echo "$output" | grep -q '✗' && fail "expected no failing checks against a healthy install, got: $output"
+grep -q '✗' <<<"$output" && fail "expected no failing checks against a healthy install, got: $output"
 assert_contains "$output" '✓ curl is on PATH' "healthy install"
 assert_contains "$output" '✓ jq is on PATH' "healthy install"
 assert_contains "$output" '✓ GitHub Actions is enabled for this repo' "healthy install"
@@ -231,7 +231,7 @@ if ! output=$(HARNESS_TAGS_URL="file://$scratch/no-such-tags.json" run_doctor "$
   fail "expected harness doctor to exit 0 when the version tag lookup fails but every other check passes"
 fi
 assert_contains "$output" '- harness version (skipped: could not look up the latest release tag)' "version lookup failure"
-echo "$output" | grep -q '✗' && fail "expected a failed version lookup to be a skip, never a false failure, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a failed version lookup to be a skip, never a false failure, got: $output"
 echo "✓ a failed harness version lookup is skipped rather than reported as behind"
 
 # --- every harness file matches the pinned release ---
@@ -249,7 +249,7 @@ if ! output=$(HARNESS_RELEASE_SRC="file://$release_match_src" run_doctor "$repo"
   fail "expected harness doctor to exit 0 when every harness file matches the pinned release"
 fi
 assert_contains "$output" '✓ every harness file matches the pinned release (v9.9.9)' "release match"
-echo "$output" | grep -q '⚠' && fail "expected no drift warning when every file matches the pinned release, got: $output"
+grep -q '⚠' <<<"$output" && fail "expected no drift warning when every file matches the pinned release, got: $output"
 echo "✓ harness files matching the pinned release pass with one line"
 
 # --- a harness file edited since install drifts from the pinned release ---
@@ -268,7 +268,7 @@ if ! output=$(HARNESS_RELEASE_SRC="file://$release_drift_src" run_doctor "$repo"
   fail "expected harness doctor to exit 0 when a harness file differs from the pinned release"
 fi
 assert_contains "$output" '⚠ .claude/harness-rules.md differs from the pinned release (v9.9.9); harness use will overwrite it' "edited harness file"
-echo "$output" | grep -q '✗' && fail "expected a harness file that drifted from the pinned release to warn, never fail the run, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a harness file that drifted from the pinned release to warn, never fail the run, got: $output"
 echo "✓ an edited harness file warns instead of failing, and names harness use's effect"
 
 # --- a harness file cmp can't read (e.g. unreadable) is not reported as drift ---
@@ -286,8 +286,8 @@ if ! output=$(HARNESS_RELEASE_SRC="file://$release_unreadable_src" STUB_CMP_UNRE
   fail "expected harness doctor to exit 0 when a harness file can't be compared"
 fi
 assert_contains "$output" '⚠ .claude/harness-rules.md could not be compared with the pinned release (v9.9.9); it could not be read' "unreadable harness file"
-echo "$output" | grep -qF 'differs from the pinned release' && fail "expected a file cmp can't read to warn that it could not be compared, never that it differs, got: $output"
-echo "$output" | grep -q '✗' && fail "expected a file cmp can't read to warn, never fail the run, got: $output"
+grep -qF 'differs from the pinned release' <<<"$output" && fail "expected a file cmp can't read to warn that it could not be compared, never that it differs, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a file cmp can't read to warn, never fail the run, got: $output"
 echo "✓ a harness file cmp can't read warns that it could not be compared, not that it differs"
 
 # --- pinned release can't be fetched ---
@@ -299,8 +299,8 @@ if ! output=$(HARNESS_RELEASE_SRC="file://$scratch/no-such-release-src" run_doct
   fail "expected harness doctor to exit 0 when the pinned release can't be fetched"
 fi
 assert_contains "$output" '- harness files match the pinned release (skipped: could not fetch harness files from v9.9.9)' "release unreachable"
-echo "$output" | grep -q '⚠' && fail "expected an unreachable pinned release to skip the comparison, not warn about drift, got: $output"
-echo "$output" | grep -q '✗' && fail "expected an unreachable pinned release to skip the comparison, never fail the run, got: $output"
+grep -q '⚠' <<<"$output" && fail "expected an unreachable pinned release to skip the comparison, not warn about drift, got: $output"
+grep -q '✗' <<<"$output" && fail "expected an unreachable pinned release to skip the comparison, never fail the run, got: $output"
 echo "✓ an unreachable pinned release skips the comparison instead of failing"
 
 # --- missing curl ---
@@ -380,7 +380,7 @@ if output=$(STUB_GH_LABELS="$(printf 'claude\nrisk:low\nrisk:medium\n')" run_doc
   fail "expected harness doctor to fail when only risk:high is missing"
 fi
 assert_contains "$output" '✗ risk:high label is missing' "missing one risk label"
-echo "$output" | grep -qF '✗ claude label is missing' && fail "expected the claude label to still pass when only risk:high is missing, got: $output"
+grep -qF '✗ claude label is missing' <<<"$output" && fail "expected the claude label to still pass when only risk:high is missing, got: $output"
 echo "✓ a single missing risk label fails only the check that names it"
 
 # --- missing variable ---
@@ -400,7 +400,7 @@ if output=$(STUB_GH_SECRETS="" run_doctor "$repo"); then
 fi
 assert_contains "$output" '✗ CLAUDE_ROUTINE_TOKEN secret is not set' "missing secret"
 echo "✓ a missing CLAUDE_ROUTINE_TOKEN secret fails the check that names it"
-echo "$output" | grep -q 'sk-ant' && fail "expected no secret value to ever appear in doctor output"
+grep -q 'sk-ant' <<<"$output" && fail "expected no secret value to ever appear in doctor output"
 
 # --- not paused (HARNESS_PAUSED unset) ---
 repo="$scratch/not-paused"
@@ -420,7 +420,7 @@ if ! output=$(STUB_GH_VARIABLES="$(printf 'CLAUDE_ROUTINE_ID\nHARNESS_PAUSED\n')
   fail "expected harness doctor to exit 0 when the harness is paused; a pause is a warning, not a failure"
 fi
 assert_contains "$output" '⚠ harness is paused (HARNESS_PAUSED=true); run harness resume to let new claude labels start runs' "paused"
-echo "$output" | grep -q '✗' && fail "expected a paused harness to warn, never fail the run, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a paused harness to warn, never fail the run, got: $output"
 echo "✓ a paused harness warns instead of failing, naming harness resume"
 
 # --- HARNESS_PAUSED set but not "true" ---
@@ -441,7 +441,7 @@ if ! output=$(STUB_GH_VARIABLES="$(printf 'CLAUDE_ROUTINE_ID\nHARNESS_PAUSED\n')
   fail "expected harness doctor to exit 0 when the HARNESS_PAUSED value can't be read but every other check passes"
 fi
 assert_contains "$output" '- harness paused state (skipped: could not read the HARNESS_PAUSED variable)' "paused get failure"
-echo "$output" | grep -q '✗' && fail "expected a failed HARNESS_PAUSED lookup to be a skip, never a false failure, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a failed HARNESS_PAUSED lookup to be a skip, never a false failure, got: $output"
 echo "✓ a failed HARNESS_PAUSED value lookup is skipped rather than reported as paused or not"
 
 # --- harness file missing on the default branch ---
@@ -462,7 +462,7 @@ if ! output=$(STUB_GH_DEFAULT_BRANCH_EXIT=1 run_doctor "$repo"); then
   fail "expected harness doctor to exit 0 when the default branch lookup fails but every other check passes"
 fi
 assert_contains "$output" '- harness files on the default branch (skipped: could not look up the default branch)' "default branch lookup failure"
-echo "$output" | grep -q '✗' && fail "expected a failed default branch lookup to be a skip, never a false failure, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a failed default branch lookup to be a skip, never a false failure, got: $output"
 echo "✓ a failed default branch lookup is skipped rather than reported as missing"
 
 # --- gh label/variable/secret list fails for a reason other than missing/unauthenticated ---
@@ -481,7 +481,7 @@ assert_contains "$output" '- risk:high label (skipped: could not list labels)' "
 assert_contains "$output" '- CLAUDE_ROUTINE_ID variable (skipped: could not list variables)' "variable list failure"
 assert_contains "$output" '- harness paused state (skipped: could not list variables)' "variable list failure"
 assert_contains "$output" '- CLAUDE_ROUTINE_TOKEN secret (skipped: could not list secrets)' "secret list failure"
-echo "$output" | grep -q '✗' && fail "expected a failed label/variable/secret list to be a skip, never a false failure, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a failed label/variable/secret list to be a skip, never a false failure, got: $output"
 echo "✓ a failed gh label/variable/secret list is skipped rather than reported as missing/not set"
 
 # --- GitHub Actions disabled ---
@@ -501,7 +501,7 @@ if ! output=$(STUB_GH_ACTIONS_ENABLED_EXIT=1 run_doctor "$repo"); then
   fail "expected harness doctor to exit 0 when the Actions permissions lookup fails but every other check passes"
 fi
 assert_contains "$output" '- GitHub Actions enabled (skipped: could not read the Actions permissions setting)' "Actions lookup failure"
-echo "$output" | grep -q '✗' && fail "expected a failed Actions permissions lookup to be a skip, never a false failure, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a failed Actions permissions lookup to be a skip, never a false failure, got: $output"
 echo "✓ a failed GitHub Actions permissions lookup is skipped rather than reported as disabled"
 
 # --- claude.yml workflow disabled ---
@@ -521,7 +521,7 @@ if ! output=$(STUB_GH_WORKFLOW_STATE_EXIT=1 run_doctor "$repo"); then
   fail "expected harness doctor to exit 0 when the claude.yml workflow lookup fails but every other check passes"
 fi
 assert_contains "$output" '- claude.yml workflow active (skipped: could not look up the workflow)' "workflow lookup failure"
-echo "$output" | grep -q '✗' && fail "expected a failed claude.yml workflow lookup to be a skip, never a false failure, got: $output"
+grep -q '✗' <<<"$output" && fail "expected a failed claude.yml workflow lookup to be a skip, never a false failure, got: $output"
 echo "✓ a failed claude.yml workflow lookup is skipped rather than reported as disabled"
 
 # --- gh missing entirely ---
@@ -571,7 +571,7 @@ if output=$(run_doctor "$repo"); then
   fail "expected harness doctor to fail when .env exists and is not gitignored"
 fi
 assert_contains "$output" '✗ .env is not gitignored' "untracked .env"
-echo "$output" | grep -q 'sk-ant' && fail "expected no .env content to ever appear in doctor output"
+grep -q 'sk-ant' <<<"$output" && fail "expected no .env content to ever appear in doctor output"
 echo "✓ an untracked, non-ignored .env fails the check that names it"
 
 # --- .env tracked by git ---
@@ -614,7 +614,7 @@ if ! output=$(CLAUDE_ROUTINE_ID=trig_test CLAUDE_ROUTINE_TOKEN=sk-ant-oat01-test
   echo "$output" >&2
   fail "expected harness doctor to exit 0 without --fire"
 fi
-echo "$output" | grep -q 'routine fire' && fail "expected no routine fire check without --fire, got: $output"
+grep -q 'routine fire' <<<"$output" && fail "expected no routine fire check without --fire, got: $output"
 echo "✓ without --fire, no routine fire check runs and no network call is made"
 
 # --- --fire: CLAUDE_ROUTINE_ID/TOKEN missing from the environment ---
@@ -638,7 +638,7 @@ if ! output=$(STUB_CURL_STATUS=200 STUB_CURL_BODY='{"claude_code_session_url":"h
   fail "expected harness doctor --fire to read CLAUDE_ROUTINE_ID/TOKEN from .env"
 fi
 assert_contains "$output" '✓ routine fire succeeded: https://claude.ai/code/cse_dotenv' "fire from .env"
-echo "$output" | grep -qF 'sk-ant-oat01-dotenv' && fail "expected the .env token to never appear in doctor output, got: $output"
+grep -qF 'sk-ant-oat01-dotenv' <<<"$output" && fail "expected the .env token to never appear in doctor output, got: $output"
 echo "✓ --fire reads CLAUDE_ROUTINE_ID/TOKEN from .env when the environment doesn't set them"
 
 # --- --fire: success ---
@@ -662,7 +662,7 @@ if output=$(CLAUDE_ROUTINE_ID=trig_test CLAUDE_ROUTINE_TOKEN=sk-ant-oat01-bad-to
   fail "expected harness doctor --fire to fail on a 401 response"
 fi
 assert_contains "$output" '✗ routine fire failed with HTTP 401 (bad token)' "fire auth failure"
-echo "$output" | grep -qF 'sk-ant-oat01-bad-token-secret' && fail "expected the token to never appear in doctor output, got: $output"
+grep -qF 'sk-ant-oat01-bad-token-secret' <<<"$output" && fail "expected the token to never appear in doctor output, got: $output"
 echo "✓ --fire on a 401 response fails and names a bad token, without printing it"
 
 # --- --fire: jq missing ---
@@ -682,7 +682,7 @@ if output=$(cd "$repo" && PATH="$no_jq_fire_bin" REAL_CURL="$real_curl" CLAUDE_R
   fail "expected harness doctor to fail overall when jq is missing (the earlier jq check fails it)"
 fi
 assert_contains "$output" '- routine fire (skipped: jq is not installed)' "fire missing jq"
-echo "$output" | grep -qF 'no session URL in the response' && fail "expected a missing jq to be its own skip, not a misreported 'no session URL' failure, got: $output"
+grep -qF 'no session URL in the response' <<<"$output" && fail "expected a missing jq to be its own skip, not a misreported 'no session URL' failure, got: $output"
 echo "✓ --fire with jq missing is skipped and named, not misreported as a bad API response"
 
 echo

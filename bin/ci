@@ -25,6 +25,15 @@ done
 [ "$shellcheck_failed" -eq 0 ] || exit 1
 echo
 
+# Under pipefail, grep -q can exit before the writer finishes and fail an assertion that matched.
+if piped_assertions=$(grep -nE '\| *grep -[A-Za-z]*q' bin/check-* bin/lib/check-helpers.sh); then
+  echo "✗ piped grep -q in a check script; use grep -q ... <<<\"\$output\" instead:"
+  echo "$piped_assertions"
+  exit 1
+fi
+echo "✓ no check script pipes into grep -q"
+echo
+
 echo "Running the use/uninstall round trip"
 if ./bin/check-use; then
   use_round_trip_failed=0

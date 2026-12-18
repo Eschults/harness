@@ -79,7 +79,7 @@ run_fire_issue() {
 
 assert_contains() {
   local haystack=$1 needle=$2 context=$3
-  echo "$haystack" | grep -qF -- "$needle" || fail "$context: expected to find '$needle' in: $haystack"
+  grep -qF -- "$needle" <<<"$haystack" || fail "$context: expected to find '$needle' in: $haystack"
 }
 
 happy_body='{"claude_code_session_url":"https://claude.ai/code/session_test123"}'
