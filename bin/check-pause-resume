@@ -69,7 +69,7 @@ run_harness() {
 
 assert_contains() {
   local haystack=$1 needle=$2 context=$3
-  echo "$haystack" | grep -qF -- "$needle" || fail "$context: expected to find '$needle' in: $haystack"
+  grep -qF -- "$needle" <<<"$haystack" || fail "$context: expected to find '$needle' in: $haystack"
 }
 
 # --- pause: happy path ---
@@ -101,7 +101,7 @@ echo "✓ harness resume is safe to re-run when HARNESS_PAUSED is already unset,
 # --- resume: a real delete failure is not swallowed as "already gone" ---
 STUB_GH_VARIABLE_PRESENT=1 STUB_GH_VARIABLE_DELETE_EXIT=1 run_harness resume
 [ "$run_exit" -ne 0 ] || fail "expected harness resume to fail when HARNESS_PAUSED exists but gh variable delete fails, got: $run_output"
-echo "$run_output" | grep -qF "Resumed" && fail "expected no 'Resumed' message when the delete call actually failed, got: $run_output"
+grep -qF "Resumed" <<<"$run_output" && fail "expected no 'Resumed' message when the delete call actually failed, got: $run_output"
 echo "✓ harness resume fails, rather than claiming success, when a present HARNESS_PAUSED can't be deleted"
 
 # --- missing gh ---

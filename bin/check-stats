@@ -114,7 +114,7 @@ run_stats() {
 
 assert_contains() {
   local haystack=$1 needle=$2 context=$3
-  echo "$haystack" | grep -qF -- "$needle" || fail "$context: expected to find '$needle' in: $haystack"
+  grep -qF -- "$needle" <<<"$haystack" || fail "$context: expected to find '$needle' in: $haystack"
 }
 
 pr() {
@@ -160,7 +160,7 @@ assert_contains "$output" "risk:low: 1 opened, 1 merged, median time to merge: 0
 assert_contains "$output" "risk:medium: 1 opened, 0 merged, median time to merge: none merged" "happy path risk:medium"
 assert_contains "$output" "risk:high: 1 opened, 1 merged, median time to merge: 0h" "happy path risk:high"
 assert_contains "$output" "Time to merge: median 0h, longest 0h" "happy path time to merge (both merges same-day)"
-echo "$output" | grep -qF "too old" && fail "expected a PR created before the cutoff to be excluded, got: $output"
+grep -qF "too old" <<<"$output" && fail "expected a PR created before the cutoff to be excluded, got: $output"
 echo "✓ the happy path reports counts, both revert styles, no-human-pushes, and a risk tier breakdown"
 
 # --- no claude/ PRs at all: zeroed counts, no risk tier section ---
@@ -171,7 +171,7 @@ assert_contains "$output" "claude/ pull requests: 0 opened, 0 merged, 0 closed u
 assert_contains "$output" "Merged with no human pushes: 0/0" "empty solo count"
 assert_contains "$output" "Time to merge: no merged claude/ PRs in the window" "empty time to merge"
 assert_contains "$output" "Reverted: 0" "empty revert count"
-echo "$output" | grep -qF "By risk tier" && fail "expected no risk tier section when no PR carries a risk label, got: $output"
+grep -qF "By risk tier" <<<"$output" && fail "expected no risk tier section when no PR carries a risk label, got: $output"
 echo "✓ no claude/ PRs reports zeroed counts, a no-merges time-to-merge line, and no risk tier section"
 
 # --- time to merge: median and longest for an odd count of merged PRs ---
@@ -205,7 +205,7 @@ jq -s '.' <(echo "$pr50") <(echo "$pr51") <(echo "$pr52") > "$fixtures/pulls-pag
 output=$(run_stats) || fail "expected the same-title revert case to succeed, got: $output"
 assert_contains "$output" "Reverted: 1" "same-title revert count stays at one"
 assert_contains "$output" "#51 Fix: bump dep -> https://github.com/o/r/pull/52" "same-title revert credits the PR it actually followed"
-echo "$output" | grep -qF "#50 Fix: bump dep" && fail "expected the earlier same-titled PR not to be marked reverted too, got: $output"
+grep -qF "#50 Fix: bump dep" <<<"$output" && fail "expected the earlier same-titled PR not to be marked reverted too, got: $output"
 echo "✓ a revert PR with a title shared by two merged PRs only reverts the one it followed"
 
 # --- an ESC sequence in a reverted PR's title must never reach the

@@ -115,7 +115,7 @@ run_at_terminal() {
 }
 
 assert_contains() {
-  echo "$1" | grep -qF -- "$2" || fail "$3: expected to find '$2' in: $1"
+  grep -qF -- "$2" <<<"$1" || fail "$3: expected to find '$2' in: $1"
 }
 
 assert_nothing_filed() {
@@ -138,7 +138,7 @@ echo "✓ enable sets HARNESS_FEEDBACK, disable clears it, and disable is safe t
 # --- disable: a failed lookup is not reported as an opt-out ---
 STUB_GH_LIST_EXIT=1 run_harness disable
 [ "$run_exit" -ne 0 ] || fail "expected disable to fail when the lookup fails: $run_output"
-if echo "$run_output" | grep -qF "Opted out"; then fail "expected no opt-out claim when the lookup failed: $run_output"; fi
+if grep -qF "Opted out" <<<"$run_output"; then fail "expected no opt-out claim when the lookup failed: $run_output"; fi
 assert_contains "$run_output" "it may still be" "disable lookup failure"
 echo "✓ disable fails, rather than claiming an opt-out, when it can't check the variable"
 
@@ -172,7 +172,7 @@ STUB_GH_PR_COMMITS_EXIT=1 run_harness Rules were unclear on X --dry-run
 [ "$run_exit" -eq 0 ] || fail "expected a dry run without --stats to skip the stats lookups: $run_output"
 assert_contains "$run_output" "Title: Harness feedback: Rules were unclear on X" "positional words title"
 assert_contains "$run_output" "Harness version: v1.2.3" "no stats version"
-if echo "$run_output" | grep -qF "Numbers from the last"; then fail "expected no stats section without --stats: $run_output"; fi
+if grep -qF "Numbers from the last" <<<"$run_output"; then fail "expected no stats section without --stats: $run_output"; fi
 echo "✓ without --stats the report holds only the note and version, and fetches no stats"
 
 # --- --note still works, with a deprecation notice ---
@@ -199,7 +199,7 @@ assert_contains "$run_output" "Title: Harness feedback: - rules were unclear" "d
 run_harness --dry-run -- --stats is confusing
 [ "$run_exit" -eq 0 ] || fail "expected words after -- to be taken as text: $run_output"
 assert_contains "$run_output" "Title: Harness feedback: --stats is confusing" "text after --"
-if echo "$run_output" | grep -qF "Numbers from the last"; then fail "expected --stats after -- to be text, not the flag: $run_output"; fi
+if grep -qF "Numbers from the last" <<<"$run_output"; then fail "expected --stats after -- to be text, not the flag: $run_output"; fi
 echo "✓ text may start with a dash, and everything after -- is text"
 
 # --- --stats dry run: the report holds the note and counts, and nothing that identifies the repo ---
@@ -216,7 +216,7 @@ assert_contains "$run_output" "risk:high: 1 opened, 1 merged" "dry run tier"
 assert_contains "$run_output" "nothing was sent" "dry run says so"
 assert_nothing_filed "dry run"
 for private in SECRET-TITLE secret-repo secret-branch acme "#41" "pull/4" project-falcon; do
-  if echo "$run_output" | grep -qF -- "$private"; then fail "report leaked '$private': $run_output"; fi
+  if grep -qF -- "$private" <<<"$run_output"; then fail "report leaked '$private': $run_output"; fi
 done
 echo "✓ a --stats dry run prints the note and counts, leaks no repo name, title, number or link, and sends nothing"
 
