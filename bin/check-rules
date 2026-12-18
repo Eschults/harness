@@ -698,6 +698,14 @@ CHECKS = [
         "issue-to-pr.md should still require the explainer's four parts: TL;DR, how the area works today, where this PR lands, where to start reading",
     ),
     (
+        "explainer-scannable-by-default",
+        "Readers scan, so write it to Nielsen Norman Group's guidelines for web reading:" in ISSUE_TO_PR
+        and "**Conclusion first**" in ISSUE_TO_PR
+        and "**Headings that state the point**" in ISSUE_TO_PR
+        and "**Half the words**" in ISSUE_TO_PR,
+        "issue-to-pr.md should still make explainers scannable by default, per Nielsen Norman Group's web reading guidelines",
+    ),
+    (
         "explainer-plain-language-opening-for-non-technical-reader",
         "what changes for the people who use the product, and why. No code names, file paths, or jargon." in ISSUE_TO_PR,
         "issue-to-pr.md should still require the plain-language opening to skip code names, file paths, and jargon",

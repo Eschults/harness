@@ -63,6 +63,17 @@ Write four parts, in this order:
 3. **Where this PR lands.** Which part changes, and what behaves differently: before and after, side by side.
 4. **Where to start reading.** The 2-3 places in the diff to read first, and what this run did not test.
 
+Readers scan, so write it to Nielsen Norman Group's guidelines for web reading:
+
+- **Conclusion first**, in the page, each section, and each paragraph. Detail comes after.
+- **Headings that state the point** ("Retries now stop after 3 attempts", not "Overview"), so that reading only the headings tells the story. The four part names above are for you, not required titles.
+- **Information-carrying words first** in headings, bullets, and links.
+- **One idea per paragraph**, three sentences at most. Use bullets for parallel items, numbers for sequences, and a table for comparisons.
+- **Bold only the key phrases**, a few per section.
+- **Half the words** of your first draft. Plain, factual wording, with no filler or promotion.
+- **Clear visual hierarchy**: distinct heading sizes, white space between sections, short lines, strong contrast. Put a short caption on each diagram saying what it shows.
+- **Secondary detail last**, or collapsed under a label that says what it holds.
+
 A `## Explainers` section in the repo's `CLAUDE.md` overrides this default style.
 
 Publish the explainer as a page and link it in the description. Only when the session cannot publish a page, put it in a section of the description with a Mermaid diagram. Either way, make no claim the code does not support, and mark it as not part of the change.
