@@ -53,15 +53,15 @@ Commands:
   issue <number>   Fire the "Issue to PR" routine for one issue, bypassing GitHub Actions
   pause            Set HARNESS_PAUSED so new claude labels stop starting runs
   resume           Clear HARNESS_PAUSED so claude labels start runs again
-  status           List what is waiting on a human right now: paused state, open claude issues, open claude/ PRs
+  status [--all]   List what is waiting on a human right now: paused state, open claude issues, open claude/ PRs; --all does this for every repo use, doctor, or status has recorded, from any directory
   stats [--since <N>d]  Report what claude/ pull requests become (default 30d)
   feedback enable|disable  Opt this repo in or out of sharing feedback with the harness project
   feedback [<text>] [--stats [--since <N>d]] [--dry-run]  Preview a public feedback issue, then file it if you confirm
   uninstall        Remove the harness files and the CLAUDE.md import
   -v, --version    Print the harness version this repo runs
 
-Run it from anywhere inside your project's git repo. install and versions
-manage the $HARNESS_HOME cache directly and work outside a repo too.
+Run it from anywhere inside your project's git repo. install, versions, and
+status --all work outside a repo too.
 EOF
 }
 
@@ -95,6 +95,59 @@ cd_repo_root() {
     exit 1
   fi
   cd "$root"
+}
+
+# Mirrors bin/harness's own harness_home(): each script keeps its own copy
+# rather than sourcing a shared lib, so a repo can run either alone.
+harness_home() {
+  echo "${HARNESS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/harness}"
+}
+
+# One "owner/repo" per line: every repo that has run harness use, doctor,
+# or status locally, machine-wide, under this $HARNESS_HOME.
+known_repos_file() {
+  echo "$(harness_home)/repos"
+}
+
+# The current repo's GitHub "owner/repo", parsed from its "origin" remote
+# so this never needs gh or the network. Empty (non-zero) when there's no
+# origin remote or it isn't a github.com URL.
+current_repo_slug() {
+  local url
+  url=$(git remote get-url origin 2>/dev/null) || return 1
+  case "$url" in
+    git@github.com:*) url=${url#git@github.com:} ;;
+    ssh://git@github.com/*) url=${url#ssh://git@github.com/} ;;
+    https://github.com/* | http://github.com/*) url=${url#*://github.com/} ;;
+    *) return 1 ;;
+  esac
+  url=${url%.git}
+  [[ "$url" =~ ^[^/]+/[^/]+$ ]] || return 1
+  echo "$url"
+}
+
+# Records the current repo in the machine-wide list, once. Bookkeeping,
+# never the command's own job: a repo with no GitHub origin, or a
+# $HARNESS_HOME it can't write, is skipped rather than failing the command.
+record_known_repo() {
+  local repo file
+  repo=$(current_repo_slug) || return 0
+  file=$(known_repos_file)
+  mkdir -p "$(harness_home)" 2>/dev/null || return 0
+  grep -qxF "$repo" "$file" 2>/dev/null || echo "$repo" >> "$file" 2>/dev/null
+  return 0
+}
+
+# Removes the current repo from the machine-wide list, if it's there.
+forget_known_repo() {
+  local repo file tmp
+  repo=$(current_repo_slug) || return 0
+  file=$(known_repos_file)
+  [ -f "$file" ] || return 0
+  tmp="$file.uninstall-tmp"
+  grep -vxF "$repo" "$file" > "$tmp" 2>/dev/null || true
+  mv "$tmp" "$file" 2>/dev/null
+  return 0
 }
 
 # The major this CLI fetches from (v1); a newer major needs a new CLI install, so use never offers it.
@@ -418,6 +471,7 @@ USE_COMMAND_NAME=use
 cmd_use() {
   require_tools curl jq
   cd_repo_root
+  record_known_repo
 
   local dry_run=0 requested=""
   while [ $# -gt 0 ]; do
@@ -543,6 +597,8 @@ cmd_uninstall() {
     ' CLAUDE.md > CLAUDE.md.harness-uninstall-tmp
     mv CLAUDE.md.harness-uninstall-tmp CLAUDE.md
   fi
+
+  forget_known_repo
 
   local entry name label_lines=""
   for entry in "${HARNESS_LABELS[@]}"; do
@@ -1029,10 +1085,12 @@ age_from_iso() {
 # exactly the same way: a missing variable or any value but "true" reads as
 # not paused, and a failed lookup never guesses. Echoes "paused" or
 # "not-paused" and returns 0, or echoes why and returns 1 when the gh
-# variable list/get lookup itself failed.
+# variable list/get lookup itself failed. Extra args ($@), such as `-R
+# <owner>/<repo>`, are forwarded to every gh call, for status --all
+# querying a repo other than the current directory's.
 harness_paused_reading() {
   local variables paused_value
-  if ! variables=$(gh variable list --json name --jq '.[].name' 2>/dev/null); then
+  if ! variables=$(gh variable list "$@" --json name --jq '.[].name' 2>/dev/null); then
     echo "could not list variables"
     return 1
   fi
@@ -1040,7 +1098,7 @@ harness_paused_reading() {
     echo "not-paused"
     return 0
   fi
-  if ! paused_value=$(gh variable get HARNESS_PAUSED --json value --jq .value 2>/dev/null); then
+  if ! paused_value=$(gh variable get HARNESS_PAUSED "$@" --json value --jq .value 2>/dev/null); then
     echo "could not read the HARNESS_PAUSED variable"
     return 1
   fi
@@ -1051,10 +1109,10 @@ harness_paused_reading() {
   fi
 }
 
-# Echoes one line for direct use in cmd_status's output.
+# Echoes one line for direct use in cmd_status's output. Forwards any args to harness_paused_reading.
 status_paused_line() {
   local reading
-  if ! reading=$(harness_paused_reading); then
+  if ! reading=$(harness_paused_reading "$@"); then
     echo "Could not tell whether the harness is paused ($reading)."
     return
   fi
@@ -1065,41 +1123,47 @@ status_paused_line() {
   fi
 }
 
-cmd_status() {
-  require_tools gh jq
-  cd_repo_root
-  require_gh_authenticated
-
-  echo "Harness status"
-  echo
-  status_paused_line
-  echo
-
-  # Global, not local: the EXIT trap runs after this function's scope is gone.
-  status_scratch=$(mktemp -d)
-  trap 'rm -rf "$status_scratch"' EXIT
-  local issues_file="$status_scratch/issues.jsonl" prs_file="$status_scratch/prs.jsonl"
-
-  paginate_gh_api "$issues_file" 'repos/{owner}/{repo}/issues' -f state=open -f labels=claude ||
-    { echo "Could not list open issues labeled claude." >&2; exit 1; }
-  paginate_gh_api "$prs_file" 'repos/{owner}/{repo}/pulls' -f state=open ||
-    { echo "Could not list open pull requests." >&2; exit 1; }
-
-  local issues claude_prs issue_count pr_count
+# Prints the "Open issues labeled claude" section for the repo named by an
+# explicit `-R <owner>/<repo>` in $@, or the current directory's repo with
+# no args, leaving its count in status_issue_count (global, not local: the
+# caller reads it after this returns). Returns 1, with nothing printed,
+# when the list itself couldn't be fetched.
+print_status_issues() {
+  local issues_file issues
+  issues_file=$(mktemp) || return 1
+  if ! paginate_gh_api "$issues_file" 'repos/{owner}/{repo}/issues' -f state=open -f labels=claude "$@"; then
+    rm -f "$issues_file"
+    return 1
+  fi
   issues=$(jq -s '[.[] | select(.pull_request == null)]' "$issues_file")
-  claude_prs=$(jq -s '[.[] | select(.head.ref | startswith("claude/"))]' "$prs_file")
-  issue_count=$(jq 'length' <<< "$issues")
-  pr_count=$(jq 'length' <<< "$claude_prs")
+  rm -f "$issues_file"
+  status_issue_count=$(jq 'length' <<< "$issues")
 
-  echo "Open issues labeled claude: $issue_count"
+  echo "Open issues labeled claude: $status_issue_count"
   local number title created_at
   while IFS=$'\t' read -r number title created_at; do
     echo "  #$number $title ($(age_from_iso "$created_at") old)"
   done < <(jq -r '.[] | [.number, (.title | gsub("['"$TITLE_CONTROL_CHARS_CLASS"']"; "")), .created_at] | @tsv' <<< "$issues")
-  echo
+  # Without this, the loop's own exit status (1 at EOF, or whatever its
+  # last iteration's conditional left behind) would leak out as this
+  # function's return value, since the loop is its last statement.
+  return 0
+}
 
-  echo "Open claude/ pull requests: $pr_count"
-  local draft tier state_label question
+# Same shape as print_status_issues, for open claude/ pull requests, leaving its count in status_pr_count.
+print_status_prs() {
+  local prs_file claude_prs
+  prs_file=$(mktemp) || return 1
+  if ! paginate_gh_api "$prs_file" 'repos/{owner}/{repo}/pulls' -f state=open "$@"; then
+    rm -f "$prs_file"
+    return 1
+  fi
+  claude_prs=$(jq -s '[.[] | select(.head.ref | startswith("claude/"))]' "$prs_file")
+  rm -f "$prs_file"
+  status_pr_count=$(jq 'length' <<< "$claude_prs")
+
+  echo "Open claude/ pull requests: $status_pr_count"
+  local number title draft created_at tier question state_label
   # \x1f, not a tab: bash read's IFS-whitespace rules would collapse an empty tier field into the next one.
   while IFS=$'\x1f' read -r number title draft created_at tier question; do
     state_label="ready for review"
@@ -1112,12 +1176,80 @@ cmd_status() {
     # 76 chars + the 4-space indent below fits an 80-column terminal.
     (.body // "" | split("\n") | map(gsub("^\\s+|\\s+$";"")) | map(select(length>0)) | (first // "") | gsub("['"$TITLE_CONTROL_CHARS_CLASS"']"; "") as $q |
       if ($q|length) > 76 then ($q[0:75] + "…") else $q end)] | @tsv | gsub("\t"; "\u001f")' <<< "$claude_prs")
+  # See print_status_issues's own trailing return 0 for why this is needed.
+  return 0
+}
+
+cmd_status() {
+  require_tools gh jq
+
+  if [ "${1:-}" = "--all" ]; then
+    [ $# -eq 1 ] || { echo "Usage: harness status [--all]" >&2; exit 1; }
+    cmd_status_all
+    return
+  fi
+  [ $# -eq 0 ] || { echo "Usage: harness status [--all]" >&2; exit 1; }
+
+  cd_repo_root
+  require_gh_authenticated
+  record_known_repo
+
+  echo "Harness status"
+  echo
+  status_paused_line
   echo
 
-  if [ "$issue_count" -eq 0 ] && [ "$pr_count" -eq 0 ]; then
+  print_status_issues || { echo "Could not list open issues labeled claude." >&2; exit 1; }
+  echo
+  print_status_prs || { echo "Could not list open pull requests." >&2; exit 1; }
+  echo
+
+  if [ "$status_issue_count" -eq 0 ] && [ "$status_pr_count" -eq 0 ]; then
     echo "Nothing waiting on a human right now."
   else
     echo "Next to Build will skip its next scheduled run while either list above is non-empty."
+  fi
+}
+
+# `harness status --all`: the same report as cmd_status, once per repo
+# recorded in $HARNESS_HOME's machine-wide list (see record_known_repo),
+# run from any directory. A repo that can no longer be read (deleted,
+# renamed, access lost) gets one line saying so; it never stops at the
+# first failure.
+cmd_status_all() {
+  require_gh_authenticated
+
+  local file repo total_issues=0 total_prs=0
+  file=$(known_repos_file)
+  if [ ! -s "$file" ]; then
+    echo "No repos recorded yet; run harness use, doctor, or status in a repo to record it."
+    return 0
+  fi
+
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    echo "## $repo"
+    echo
+    status_paused_line -R "$repo"
+    echo
+    if ! print_status_issues -R "$repo"; then
+      echo "Could not read $repo (deleted, renamed, or access lost)."
+      echo
+      continue
+    fi
+    echo
+    if ! print_status_prs -R "$repo"; then
+      echo "Could not read $repo (deleted, renamed, or access lost)."
+      echo
+      continue
+    fi
+    echo
+    total_issues=$((total_issues + status_issue_count))
+    total_prs=$((total_prs + status_pr_count))
+  done < "$file"
+
+  if [ "$total_issues" -eq 0 ] && [ "$total_prs" -eq 0 ]; then
+    echo "Nothing waiting on a human right now."
   fi
 }
 
@@ -1314,6 +1446,7 @@ cmd_doctor() {
   done
 
   cd_repo_root
+  record_known_repo
 
   for tool in curl jq; do
     if command -v "$tool" >/dev/null 2>&1; then
@@ -1566,7 +1699,7 @@ main() {
     issue) cmd_issue "$@" ;;
     pause) cmd_pause ;;
     resume) cmd_resume ;;
-    status) cmd_status ;;
+    status) cmd_status "$@" ;;
     stats) cmd_stats "$@" ;;
     feedback) cmd_feedback "$@" ;;
     uninstall) cmd_uninstall ;;
