@@ -380,6 +380,24 @@ assert_contains "$output" "Could not read acme/widgets (deleted, renamed, or acc
 assert_contains "$output" "## acme/gadgets" "the rest still printed after an unreadable repo"
 echo "✓ status --all reports one line for a repo it can no longer read and still prints the rest"
 
+# --- a repo whose issues fetch succeeds but whose pull-request fetch fails:
+# the open issue it found must not be swallowed by a wrongly-printed
+# aggregate nothing-waiting line ---
+printf 'acme/partial\nacme/empty\n' > "$all_home/repos"
+rm -rf "$fixtures/by-repo"
+mkdir -p "$fixtures/by-repo/acme/partial" "$fixtures/by-repo/acme/empty"
+issue_p=$(issue 60 "Partial repo issue" 2026-10-29T00:00:00Z)
+jq -s '.' <(echo "$issue_p") > "$fixtures/by-repo/acme/partial/issues-page-1.json"
+# No pulls-page-1.json for acme/partial: its PR fetch fails after its issues fetch already succeeded.
+jq -n '[]' > "$fixtures/by-repo/acme/empty/issues-page-1.json"
+jq -n '[]' > "$fixtures/by-repo/acme/empty/pulls-page-1.json"
+output=$(run_status_all) || fail "expected --all to still succeed when a repo's PR fetch fails after its issues fetch, got: $output"
+assert_contains "$output" "#60 Partial repo issue (2d old)" "the issue found before the PR fetch failed is still shown"
+assert_contains "$output" "Could not read acme/partial (deleted, renamed, or access lost)." "unreadable repo line for the failed PR fetch"
+grep -qF "Nothing waiting on a human right now." <<<"$output" &&
+  fail "expected no nothing-waiting line while a repo's PR list couldn't be confirmed empty, got: $output"
+echo "✓ status --all never claims nothing is waiting while any repo's open work couldn't be fully confirmed"
+
 # --- a trailing argument after --all is rejected ---
 output=$(cd "$all_outside" && PATH="$stub_bin:$PATH" HARNESS_HOME="$all_home" "$cli" status --all extra 2>&1) &&
   fail "expected a trailing argument after --all to fail, got: $output"

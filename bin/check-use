@@ -792,6 +792,18 @@ fi
 [ ! -e "$no_origin_home" ] || fail "expected no \$HARNESS_HOME to be created for a repo with no GitHub origin remote"
 echo "✓ a repo with no GitHub origin remote is never recorded"
 
+# A dry run promises to touch nothing; that must include $HARNESS_HOME/repos, not just the repo itself.
+dry_run_home="$scratch/dry-run-home"
+dry_run_record_repo="$scratch/dry-run-record-repo"
+git init -q "$dry_run_record_repo"
+git -C "$dry_run_record_repo" remote add origin https://github.com/acme/dryruncheck.git
+if ! output=$(cd "$dry_run_record_repo" && PATH="$no_gh_bin" HARNESS_HOME="$dry_run_home" HARNESS_TAGS_URL="file://$tags_json" "$new_src/bin/harness-cli" use 1.0.1 --dry-run 2>&1); then
+  echo "$output" >&2
+  fail "harness use --dry-run failed in the dry-run-record scratch repo"
+fi
+[ ! -e "$dry_run_home" ] || fail "expected harness use --dry-run to leave \$HARNESS_HOME untouched, got: $(cat "$dry_run_home/repos" 2>/dev/null)"
+echo "✓ harness use --dry-run never records the repo"
+
 # --- uninstall refuses on uncommitted harness files ---
 
 uninstall_dirty_repo="$scratch/uninstall-dirty-repo"

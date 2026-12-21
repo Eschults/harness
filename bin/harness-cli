@@ -97,21 +97,17 @@ cd_repo_root() {
   cd "$root"
 }
 
-# Mirrors bin/harness's own harness_home(): each script keeps its own copy
-# rather than sourcing a shared lib, so a repo can run either alone.
+# Mirrors bin/harness's own harness_home(), duplicated rather than shared so either script runs alone.
 harness_home() {
   echo "${HARNESS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/harness}"
 }
 
-# One "owner/repo" per line: every repo that has run harness use, doctor,
-# or status locally, machine-wide, under this $HARNESS_HOME.
+# One "owner/repo" per line, machine-wide: every repo use, doctor, or status has recorded.
 known_repos_file() {
   echo "$(harness_home)/repos"
 }
 
-# The current repo's GitHub "owner/repo", parsed from its "origin" remote
-# so this never needs gh or the network. Empty (non-zero) when there's no
-# origin remote or it isn't a github.com URL.
+# Parsed from the "origin" remote, not gh, so recording never needs the network.
 current_repo_slug() {
   local url
   url=$(git remote get-url origin 2>/dev/null) || return 1
@@ -126,9 +122,7 @@ current_repo_slug() {
   echo "$url"
 }
 
-# Records the current repo in the machine-wide list, once. Bookkeeping,
-# never the command's own job: a repo with no GitHub origin, or a
-# $HARNESS_HOME it can't write, is skipped rather than failing the command.
+# Best-effort bookkeeping: never fails the caller, even with no GitHub origin or an unwritable $HARNESS_HOME.
 record_known_repo() {
   local repo file
   repo=$(current_repo_slug) || return 0
@@ -471,7 +465,6 @@ USE_COMMAND_NAME=use
 cmd_use() {
   require_tools curl jq
   cd_repo_root
-  record_known_repo
 
   local dry_run=0 requested=""
   while [ $# -gt 0 ]; do
@@ -499,6 +492,9 @@ cmd_use() {
     cmd_use_dry_run "$current" "$requested"
     return
   fi
+
+  # After the dry-run check, never before it: --dry-run promises to touch nothing.
+  record_known_repo
 
   local target release_notes confirm base major_bare
   major_bare=$(harness_major); major_bare=${major_bare#v}
@@ -1123,11 +1119,7 @@ status_paused_line() {
   fi
 }
 
-# Prints the "Open issues labeled claude" section for the repo named by an
-# explicit `-R <owner>/<repo>` in $@, or the current directory's repo with
-# no args, leaving its count in status_issue_count (global, not local: the
-# caller reads it after this returns). Returns 1, with nothing printed,
-# when the list itself couldn't be fetched.
+# status_issue_count is global, not local, so the caller can still read it after this returns.
 print_status_issues() {
   local issues_file issues
   issues_file=$(mktemp) || return 1
@@ -1211,15 +1203,11 @@ cmd_status() {
   fi
 }
 
-# `harness status --all`: the same report as cmd_status, once per repo
-# recorded in $HARNESS_HOME's machine-wide list (see record_known_repo),
-# run from any directory. A repo that can no longer be read (deleted,
-# renamed, access lost) gets one line saying so; it never stops at the
-# first failure.
+# The aggregate nothing-waiting line needs every repo confirmed empty, so an unreadable one (its own counts unknown) must suppress it, not just fail to add to the total.
 cmd_status_all() {
   require_gh_authenticated
 
-  local file repo total_issues=0 total_prs=0
+  local file repo total_issues=0 total_prs=0 any_unreadable=0
   file=$(known_repos_file)
   if [ ! -s "$file" ]; then
     echo "No repos recorded yet; run harness use, doctor, or status in a repo to record it."
@@ -1235,20 +1223,22 @@ cmd_status_all() {
     if ! print_status_issues -R "$repo"; then
       echo "Could not read $repo (deleted, renamed, or access lost)."
       echo
+      any_unreadable=1
       continue
     fi
+    total_issues=$((total_issues + status_issue_count))
     echo
     if ! print_status_prs -R "$repo"; then
       echo "Could not read $repo (deleted, renamed, or access lost)."
       echo
+      any_unreadable=1
       continue
     fi
-    echo
-    total_issues=$((total_issues + status_issue_count))
     total_prs=$((total_prs + status_pr_count))
+    echo
   done < "$file"
 
-  if [ "$total_issues" -eq 0 ] && [ "$total_prs" -eq 0 ]; then
+  if [ "$any_unreadable" -eq 0 ] && [ "$total_issues" -eq 0 ] && [ "$total_prs" -eq 0 ]; then
     echo "Nothing waiting on a human right now."
   fi
 }
