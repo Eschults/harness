@@ -750,6 +750,60 @@ if ! output=$(cd "$uninstall_repo" && PATH="$no_gh_bin" "$new_src/bin/harness-cl
 fi
 echo "✓ re-running uninstall on an already-uninstalled repo still exits cleanly"
 
+# --- use and uninstall record/forget the repo for status --all ---
+
+record_home="$scratch/record-home"
+record_repo="$scratch/record-repo"
+git init -q "$record_repo"
+git -C "$record_repo" remote add origin https://github.com/acme/widgets.git
+
+if ! output=$(cd "$record_repo" && PATH="$no_gh_bin" HARNESS_HOME="$record_home" HARNESS_TAGS_URL="file://$tags_json" "$new_src/bin/harness-cli" use 1.0.1 2>&1); then
+  echo "$output" >&2
+  fail "harness use failed in the record-repo scratch repo"
+fi
+[ "$(cat "$record_home/repos" 2>/dev/null)" = "acme/widgets" ] ||
+  fail "expected harness use to record acme/widgets in \$HARNESS_HOME/repos, got: $(cat "$record_home/repos" 2>/dev/null)"
+echo "✓ harness use records the repo's owner/name in \$HARNESS_HOME/repos"
+
+if ! output=$(cd "$record_repo" && PATH="$no_gh_bin" HARNESS_HOME="$record_home" HARNESS_TAGS_URL="file://$tags_json" "$new_src/bin/harness-cli" use 1.0.1 2>&1); then
+  echo "$output" >&2
+  fail "harness use failed re-running in the record-repo scratch repo"
+fi
+[ "$(wc -l < "$record_home/repos")" -eq 1 ] ||
+  fail "expected a second use to leave exactly one line in \$HARNESS_HOME/repos, got: $(cat "$record_home/repos")"
+echo "✓ recording an already-known repo is a no-op, not a duplicate line"
+
+if ! output=$(cd "$record_repo" && PATH="$no_gh_bin" HARNESS_HOME="$record_home" "$new_src/bin/harness-cli" uninstall 2>&1); then
+  echo "$output" >&2
+  fail "harness uninstall failed in the record-repo scratch repo"
+fi
+[ -s "$record_home/repos" ] &&
+  fail "expected harness uninstall to remove acme/widgets from \$HARNESS_HOME/repos, got: $(cat "$record_home/repos")"
+echo "✓ harness uninstall forgets the repo's entry in \$HARNESS_HOME/repos"
+
+# A repo with no GitHub origin remote is bookkeeping the command can't do, not an error.
+no_origin_home="$scratch/no-origin-home"
+no_origin_repo="$scratch/no-origin-repo"
+git init -q "$no_origin_repo"
+if ! output=$(cd "$no_origin_repo" && PATH="$no_gh_bin" HARNESS_HOME="$no_origin_home" HARNESS_TAGS_URL="file://$tags_json" "$new_src/bin/harness-cli" use 1.0.1 2>&1); then
+  echo "$output" >&2
+  fail "harness use failed in a repo with no origin remote"
+fi
+[ ! -e "$no_origin_home" ] || fail "expected no \$HARNESS_HOME to be created for a repo with no GitHub origin remote"
+echo "✓ a repo with no GitHub origin remote is never recorded"
+
+# A dry run promises to touch nothing; that must include $HARNESS_HOME/repos, not just the repo itself.
+dry_run_home="$scratch/dry-run-home"
+dry_run_record_repo="$scratch/dry-run-record-repo"
+git init -q "$dry_run_record_repo"
+git -C "$dry_run_record_repo" remote add origin https://github.com/acme/dryruncheck.git
+if ! output=$(cd "$dry_run_record_repo" && PATH="$no_gh_bin" HARNESS_HOME="$dry_run_home" HARNESS_TAGS_URL="file://$tags_json" "$new_src/bin/harness-cli" use 1.0.1 --dry-run 2>&1); then
+  echo "$output" >&2
+  fail "harness use --dry-run failed in the dry-run-record scratch repo"
+fi
+[ ! -e "$dry_run_home" ] || fail "expected harness use --dry-run to leave \$HARNESS_HOME untouched, got: $(cat "$dry_run_home/repos" 2>/dev/null)"
+echo "✓ harness use --dry-run never records the repo"
+
 # --- uninstall refuses on uncommitted harness files ---
 
 uninstall_dirty_repo="$scratch/uninstall-dirty-repo"

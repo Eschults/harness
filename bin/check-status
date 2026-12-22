@@ -45,32 +45,55 @@ method_arg() {
   done
   if [ -n "$method" ]; then echo "$method"; elif [ -n "$has_body" ]; then echo POST; else echo GET; fi
 }
+# The repo an explicit `-R <owner>/<repo>` names (status --all), or empty for the current directory's repo.
+repo_arg() {
+  local prev=""
+  for a in "$@"; do
+    [ "$prev" = "-R" ] && { echo "$a"; return; }
+    prev=$a
+  done
+  echo ""
+}
 if [ "$1" = api ] && [ "$(method_arg "$@")" != GET ]; then
   echo "stub gh: $2 called as $(method_arg "$@"), not GET" >&2
   exit 1
+fi
+repo=$(repo_arg "$@")
+if [ -n "$repo" ]; then
+  dir="$STUB_FIXTURES/by-repo/$repo"
+else
+  dir="$STUB_FIXTURES"
 fi
 case "$1 $2" in
   "auth status") exit "${STUB_GH_AUTH_EXIT:-0}" ;;
   "variable list")
     [ "${STUB_GH_VARIABLE_LIST_EXIT:-0}" = 0 ] || exit "${STUB_GH_VARIABLE_LIST_EXIT}"
-    printf '%s\n' "${STUB_GH_VARIABLES:-}"
+    if [ -n "$repo" ]; then
+      cat "$dir/variables.txt" 2>/dev/null
+    else
+      printf '%s\n' "${STUB_GH_VARIABLES:-}"
+    fi
     ;;
   "variable get")
     [ "${STUB_GH_PAUSED_GET_EXIT:-0}" = 0 ] || exit "${STUB_GH_PAUSED_GET_EXIT}"
-    printf '%s\n' "${STUB_GH_PAUSED_VALUE:-}"
+    if [ -n "$repo" ]; then
+      cat "$dir/paused-value.txt" 2>/dev/null
+    else
+      printf '%s\n' "${STUB_GH_PAUSED_VALUE:-}"
+    fi
     ;;
   "api repos/{owner}/{repo}/issues")
     [ "${STUB_GH_ISSUES_EXIT:-0}" = 0 ] || exit "${STUB_GH_ISSUES_EXIT}"
     page=$(page_arg "$@")
-    f="$STUB_FIXTURES/issues-page-$page.json"
-    [ -f "$f" ] || { echo "stub gh: no fixture for issues page $page" >&2; exit 1; }
+    f="$dir/issues-page-$page.json"
+    [ -f "$f" ] || { echo "stub gh: no fixture for issues page $page (repo=$repo)" >&2; exit 1; }
     cat "$f"
     ;;
   "api repos/{owner}/{repo}/pulls")
     [ "${STUB_GH_PULLS_EXIT:-0}" = 0 ] || exit "${STUB_GH_PULLS_EXIT}"
     page=$(page_arg "$@")
-    f="$STUB_FIXTURES/pulls-page-$page.json"
-    [ -f "$f" ] || { echo "stub gh: no fixture for pulls page $page" >&2; exit 1; }
+    f="$dir/pulls-page-$page.json"
+    [ -f "$f" ] || { echo "stub gh: no fixture for pulls page $page (repo=$repo)" >&2; exit 1; }
     cat "$f"
     ;;
   *) exit 1 ;;
@@ -287,6 +310,101 @@ reset_fixtures
 output=$(STUB_GH_PULLS_EXIT=1 run_status 2>&1) && fail "expected a failed pull request list to fail"
 assert_contains "$output" "Could not list open pull requests." "pulls list failure"
 echo "✓ a failed pull request list fails with a clear message"
+
+echo
+
+# ============================================================
+# harness status --all
+# ============================================================
+
+all_home="$scratch/all-home"
+all_outside="$scratch/all-outside"
+mkdir -p "$all_outside"
+
+run_status_all() {
+  (
+    cd "$all_outside"
+    PATH="$stub_bin:$PATH" \
+      HARNESS_HOME="$all_home" \
+      STUB_FIXTURES="$fixtures" \
+      STUB_GH_AUTH_EXIT="${STUB_GH_AUTH_EXIT:-0}" \
+      HARNESS_STATUS_NOW="${HARNESS_STATUS_NOW-2026-10-31T00:00:00Z}" \
+      "$cli" status --all
+  )
+}
+
+# --- no repos recorded yet ---
+rm -rf "$all_home"
+output=$(run_status_all) || fail "expected --all with nothing recorded to exit zero, got: $output"
+assert_contains "$output" "run harness use, doctor, or status in a repo to record it" "no-repos message"
+echo "✓ status --all with no recorded repos says how one gets recorded and exits zero"
+
+# --- two recorded repos, one with an open issue, run from outside any git repo ---
+rm -rf "$all_home" "$fixtures/by-repo"
+mkdir -p "$all_home"
+printf 'acme/widgets\nacme/gadgets\n' > "$all_home/repos"
+mkdir -p "$fixtures/by-repo/acme/widgets" "$fixtures/by-repo/acme/gadgets"
+jq -n '[]' > "$fixtures/by-repo/acme/widgets/issues-page-1.json"
+jq -n '[]' > "$fixtures/by-repo/acme/widgets/pulls-page-1.json"
+issue_g=$(issue 50 "Gadget bug" 2026-10-29T00:00:00Z)
+jq -s '.' <(echo "$issue_g") > "$fixtures/by-repo/acme/gadgets/issues-page-1.json"
+jq -n '[]' > "$fixtures/by-repo/acme/gadgets/pulls-page-1.json"
+output=$(run_status_all) || fail "expected --all over two recorded repos to succeed, got: $output"
+assert_contains "$output" "## acme/widgets" "first repo heading"
+assert_contains "$output" "## acme/gadgets" "second repo heading"
+assert_contains "$output" "#50 Gadget bug (2d old)" "second repo's issue listed"
+grep -qF "Nothing waiting on a human right now." <<<"$output" &&
+  fail "expected the aggregate nothing-waiting line to be withheld while a repo has an open issue, got: $output"
+echo "✓ status --all prints a section per recorded repo, run from outside any git repo"
+
+# --- every recorded repo empty: the single aggregate nothing-waiting line ---
+rm -rf "$fixtures/by-repo"
+mkdir -p "$fixtures/by-repo/acme/widgets" "$fixtures/by-repo/acme/gadgets"
+for d in acme/widgets acme/gadgets; do
+  jq -n '[]' > "$fixtures/by-repo/$d/issues-page-1.json"
+  jq -n '[]' > "$fixtures/by-repo/$d/pulls-page-1.json"
+done
+output=$(run_status_all) || fail "expected --all over two empty repos to succeed, got: $output"
+[ "$(grep -c "Nothing waiting on a human right now." <<<"$output")" -eq 1 ] ||
+  fail "expected exactly one aggregate nothing-waiting line, got: $output"
+echo "✓ status --all prints the nothing-waiting line once, when every recorded repo is empty"
+
+# --- a repo that can no longer be read: one line, the rest still prints ---
+rm -rf "$fixtures/by-repo"
+mkdir -p "$fixtures/by-repo/acme/gadgets"
+# acme/widgets has no fixtures at all, standing in for a repo that's been deleted, renamed, or lost access.
+jq -n '[]' > "$fixtures/by-repo/acme/gadgets/issues-page-1.json"
+jq -n '[]' > "$fixtures/by-repo/acme/gadgets/pulls-page-1.json"
+output=$(run_status_all) || fail "expected --all to still succeed when one repo can't be read, got: $output"
+assert_contains "$output" "Could not read acme/widgets (deleted, renamed, or access lost)." "unreadable repo line"
+assert_contains "$output" "## acme/gadgets" "the rest still printed after an unreadable repo"
+echo "✓ status --all reports one line for a repo it can no longer read and still prints the rest"
+
+# --- a repo whose issues fetch succeeds but whose pull-request fetch fails:
+# the open issue it found must not be swallowed by a wrongly-printed
+# aggregate nothing-waiting line ---
+printf 'acme/partial\nacme/empty\n' > "$all_home/repos"
+rm -rf "$fixtures/by-repo"
+mkdir -p "$fixtures/by-repo/acme/partial" "$fixtures/by-repo/acme/empty"
+issue_p=$(issue 60 "Partial repo issue" 2026-10-29T00:00:00Z)
+jq -s '.' <(echo "$issue_p") > "$fixtures/by-repo/acme/partial/issues-page-1.json"
+# No pulls-page-1.json for acme/partial: its PR fetch fails after its issues fetch already succeeded.
+jq -n '[]' > "$fixtures/by-repo/acme/empty/issues-page-1.json"
+jq -n '[]' > "$fixtures/by-repo/acme/empty/pulls-page-1.json"
+output=$(run_status_all) || fail "expected --all to still succeed when a repo's PR fetch fails after its issues fetch, got: $output"
+assert_contains "$output" "#60 Partial repo issue (2d old)" "the issue found before the PR fetch failed is still shown"
+assert_contains "$output" "Could not read acme/partial (deleted, renamed, or access lost)." "unreadable repo line for the failed PR fetch"
+grep -qF "Nothing waiting on a human right now." <<<"$output" &&
+  fail "expected no nothing-waiting line while a repo's PR list couldn't be confirmed empty, got: $output"
+echo "✓ status --all never claims nothing is waiting while any repo's open work couldn't be fully confirmed"
+
+# --- a trailing argument after --all is rejected ---
+output=$(cd "$all_outside" && PATH="$stub_bin:$PATH" HARNESS_HOME="$all_home" "$cli" status --all extra 2>&1) &&
+  fail "expected a trailing argument after --all to fail, got: $output"
+assert_contains "$output" "Usage: harness status" "status --all usage line"
+echo "✓ status --all rejects a trailing argument"
+
+rm -rf "$all_home"
 
 echo
 echo "harness status check: all passed"
