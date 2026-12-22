@@ -1217,9 +1217,7 @@ cmd_status_all() {
   while IFS= read -r repo; do
     [ -n "$repo" ] || continue
     echo "## $repo"
-    echo
     status_paused_line -R "$repo"
-    echo
     if ! print_status_issues "$repo"; then
       echo "Could not read $repo (deleted, renamed, or access lost)."
       echo
@@ -1227,7 +1225,6 @@ cmd_status_all() {
       continue
     fi
     total_issues=$((total_issues + status_issue_count))
-    echo
     if ! print_status_prs "$repo"; then
       echo "Could not read $repo (deleted, renamed, or access lost)."
       echo
