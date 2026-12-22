@@ -58,7 +58,19 @@ if [ "$1" = api ] && [ "$(method_arg "$@")" != GET ]; then
   echo "stub gh: $2 called as $(method_arg "$@"), not GET" >&2
   exit 1
 fi
-repo=$(repo_arg "$@")
+# Mirrors gh: `gh api` has no -R flag, so a repo other than the current one must be named in the endpoint path.
+if [ "$1" = api ]; then
+  for a in "$@"; do
+    [ "$a" = -R ] && { echo "unknown shorthand flag: 'R' in -R" >&2; exit 1; }
+  done
+  case "$2" in
+    'repos/{owner}/{repo}/'*) repo="" ;;
+    repos/*/*/*) repo=${2#repos/}; repo=${repo%%/*}/$(cut -d/ -f3 <<<"$2") ;;
+    *) repo="" ;;
+  esac
+else
+  repo=$(repo_arg "$@")
+fi
 if [ -n "$repo" ]; then
   dir="$STUB_FIXTURES/by-repo/$repo"
 else
@@ -82,14 +94,14 @@ case "$1 $2" in
       printf '%s\n' "${STUB_GH_PAUSED_VALUE:-}"
     fi
     ;;
-  "api repos/{owner}/{repo}/issues")
+  "api repos/"*"/issues")
     [ "${STUB_GH_ISSUES_EXIT:-0}" = 0 ] || exit "${STUB_GH_ISSUES_EXIT}"
     page=$(page_arg "$@")
     f="$dir/issues-page-$page.json"
     [ -f "$f" ] || { echo "stub gh: no fixture for issues page $page (repo=$repo)" >&2; exit 1; }
     cat "$f"
     ;;
-  "api repos/{owner}/{repo}/pulls")
+  "api repos/"*"/pulls")
     [ "${STUB_GH_PULLS_EXIT:-0}" = 0 ] || exit "${STUB_GH_PULLS_EXIT}"
     page=$(page_arg "$@")
     f="$dir/pulls-page-$page.json"
