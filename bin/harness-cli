@@ -1119,11 +1119,11 @@ status_paused_line() {
   fi
 }
 
-# status_issue_count is global, not local, so the caller can still read it after this returns.
+# status_issue_count is global, not local, so the caller can still read it after this returns. $1: owner/repo, or the current directory's repo when omitted.
 print_status_issues() {
-  local issues_file issues
+  local repo=${1:-'{owner}/{repo}'} issues_file issues
   issues_file=$(mktemp) || return 1
-  if ! paginate_gh_api "$issues_file" 'repos/{owner}/{repo}/issues' -f state=open -f labels=claude "$@"; then
+  if ! paginate_gh_api "$issues_file" "repos/$repo/issues" -f state=open -f labels=claude; then
     rm -f "$issues_file"
     return 1
   fi
@@ -1144,9 +1144,9 @@ print_status_issues() {
 
 # Same shape as print_status_issues, for open claude/ pull requests, leaving its count in status_pr_count.
 print_status_prs() {
-  local prs_file claude_prs
+  local repo=${1:-'{owner}/{repo}'} prs_file claude_prs
   prs_file=$(mktemp) || return 1
-  if ! paginate_gh_api "$prs_file" 'repos/{owner}/{repo}/pulls' -f state=open "$@"; then
+  if ! paginate_gh_api "$prs_file" "repos/$repo/pulls" -f state=open; then
     rm -f "$prs_file"
     return 1
   fi
@@ -1220,7 +1220,7 @@ cmd_status_all() {
     echo
     status_paused_line -R "$repo"
     echo
-    if ! print_status_issues -R "$repo"; then
+    if ! print_status_issues "$repo"; then
       echo "Could not read $repo (deleted, renamed, or access lost)."
       echo
       any_unreadable=1
@@ -1228,7 +1228,7 @@ cmd_status_all() {
     fi
     total_issues=$((total_issues + status_issue_count))
     echo
-    if ! print_status_prs -R "$repo"; then
+    if ! print_status_prs "$repo"; then
       echo "Could not read $repo (deleted, renamed, or access lost)."
       echo
       any_unreadable=1
