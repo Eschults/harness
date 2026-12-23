@@ -874,11 +874,244 @@ grep -q "run harness use to set it up" <<<"$output" || fail "expected upgrade to
 [ "$(find "$not_set_up_repo" -mindepth 1 -maxdepth 1 ! -name .git)" = "" ] || fail "expected upgrade to write nothing in a repo without the harness"
 echo "✓ upgrade refuses, and writes nothing, in a repo without the harness"
 
+# Regression: cmd_upgrade used to call cd_repo_root even for --all, so
+# `harness upgrade --all` failed outside a repo instead of behaving like
+# `harness use --all`.
+upgrade_all_home="$scratch/upgrade-all-home"
+mkdir -p "$upgrade_all_home"
+authed_gh_bin="$scratch/authed_gh_bin"
+mkdir -p "$authed_gh_bin"
+cat > "$authed_gh_bin/gh" <<'STUBEOF'
+#!/usr/bin/env bash
+exit 0
+STUBEOF
+chmod +x "$authed_gh_bin/gh"
+if ! output=$(cd "$outside_repo" && PATH="$authed_gh_bin:$no_gh_bin" HARNESS_HOME="$upgrade_all_home" "$new_src/bin/harness-cli" upgrade --all --dry-run </dev/null 2>&1); then
+  echo "$output" >&2
+  fail "harness upgrade --all failed outside a git repo"
+fi
+grep -q "Not inside a git repo" <<<"$output" && fail "expected upgrade --all to behave like use --all outside a repo, got: $output"
+grep -qF "No repos recorded yet" <<<"$output" || fail "expected upgrade --all to run use --all's repo-less listing, got: $output"
+echo "✓ upgrade --all runs from outside a git repo, same as use --all"
+
 if output=$("$new_src/bin/harness-cli" bogus 2>&1); then
   fail "expected an unknown command to fail"
 fi
 grep -q "Usage: harness <command>" <<<"$output" || fail "expected an unknown command to print usage, got: $output"
 echo "✓ an unknown command fails with usage"
+
+# --- use --all ---
+
+# use --all never reads or writes this checkout (bin/check-use's own repo,
+# whatever state it's in); every test below runs from here without `cd`ing
+# anywhere, so a changed status would mean a local checkout got touched.
+local_checkout_status_before=$(git status --porcelain)
+
+use_all_home="$scratch/use-all-home"
+use_all_remotes="$scratch/use-all-remotes"
+use_all_fixtures="$scratch/use-all-fixtures"
+use_all_pr_log="$scratch/use-all-pr-create.log"
+mkdir -p "$use_all_home" "$use_all_remotes" "$use_all_fixtures"
+: > "$use_all_pr_log"
+
+use_all_bin="$scratch/use_all_bin"
+link_real_bins "$use_all_bin" bash dirname mkdir curl grep awk mv rmdir find cat git rm jq sort tail mktemp cmp env base64 tr
+
+# Fakes every gh call use --all makes: repo metadata (default branch),
+# the .claude/HARNESS_VERSION contents lookup, listing an open pull
+# request from a branch, and opening one. Routes on substrings of the
+# full argument list rather than exact positions, so it survives a flag
+# reorder in the real command. Each repo's answers live under
+# $USE_ALL_FIXTURES/<owner>_<name>/, written by the test before it runs.
+use_all_gh_bin="$scratch/use_all_gh_bin"
+mkdir -p "$use_all_gh_bin"
+cat > "$use_all_gh_bin/gh" <<'STUBEOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "auth setup-git") exit 0 ;;
+esac
+args="$*"
+repo=""
+[[ "$args" =~ repos/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) ]] && repo="${BASH_REMATCH[1]}"
+fixture="$USE_ALL_FIXTURES/${repo//\//_}"
+if [[ "$args" == *"/contents/.claude/HARNESS_VERSION"* ]]; then
+  [ -f "$fixture/pinned_version" ] || exit 1
+  tr -d '\n' < "$fixture/pinned_version" | base64
+  exit 0
+fi
+if [[ "$args" == *"/pulls"* && "$args" == *"state=open"* ]]; then
+  [ ! -f "$fixture/pr_list_should_fail" ] || exit 1
+  [ -f "$fixture/existing_pr_url" ] && cat "$fixture/existing_pr_url"
+  echo
+  exit 0
+fi
+if [[ "$args" == *"/pulls"* ]]; then
+  [ ! -f "$fixture/pr_create_should_fail" ] || exit 1
+  echo "$args" >> "$USE_ALL_PR_LOG"
+  echo "https://github.com/$repo/pull/1"
+  exit 0
+fi
+if [[ "$args" == *"--jq .default_branch"* ]]; then
+  [ -f "$fixture/default_branch" ] || exit 1
+  cat "$fixture/default_branch"
+  exit 0
+fi
+exit 1
+STUBEOF
+chmod +x "$use_all_gh_bin/gh"
+
+# Builds a bare "GitHub" repo at $1 seeded with release $2's files (an
+# adopter already on that release), on branch "main", so use --all's
+# clone and push have something real to work against.
+seed_use_all_repo() {
+  local bare=$1 src=$2 seed f
+  git init -q --bare "$bare"
+  seed=$(mktemp -d)
+  git init -q -b main "$seed" >/dev/null
+  for f in "${HARNESS_FILES[@]}"; do
+    mkdir -p "$seed/$(dirname "$f")"
+    cp "$src/$f" "$seed/$f"
+  done
+  echo "fixture adopter repo" > "$seed/CLAUDE.md"
+  git -C "$seed" add -A
+  GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
+    git -C "$seed" commit -q -m seed
+  git -C "$seed" remote add origin "$bare"
+  # A first push to a just-`git init --bare`'d repo prints a harmless
+  # negotiation warning on some git versions; it still succeeds.
+  git -C "$seed" push -q origin main 2>/dev/null
+  rm -rf "$seed"
+}
+
+# acme/alpha: behind, no open PR -> should get upgraded.
+seed_use_all_repo "$use_all_remotes/acme/alpha.git" "$old_src"
+mkdir -p "$use_all_fixtures/acme_alpha"
+printf main > "$use_all_fixtures/acme_alpha/default_branch"
+printf v1.0.1 > "$use_all_fixtures/acme_alpha/pinned_version"
+
+# acme/beta: already on the target -> skipped, untouched.
+seed_use_all_repo "$use_all_remotes/acme/beta.git" "$new_src"
+mkdir -p "$use_all_fixtures/acme_beta"
+printf main > "$use_all_fixtures/acme_beta/default_branch"
+printf v1.9.9 > "$use_all_fixtures/acme_beta/pinned_version"
+
+# acme/gamma: behind, but already has an open upgrade pull request -> skipped, untouched.
+seed_use_all_repo "$use_all_remotes/acme/gamma.git" "$old_src"
+mkdir -p "$use_all_fixtures/acme_gamma"
+printf main > "$use_all_fixtures/acme_gamma/default_branch"
+printf v1.0.1 > "$use_all_fixtures/acme_gamma/pinned_version"
+echo "https://github.com/acme/gamma/pull/7" > "$use_all_fixtures/acme_gamma/existing_pr_url"
+
+# acme/delta: unreadable (deleted, renamed, or access lost) -> one line, the rest still run.
+mkdir -p "$use_all_fixtures/acme_delta"
+
+# acme/epsilon: behind, no open PR, but its push is refused (e.g. a token
+# without permission to change workflow files) -> one line, the rest still run.
+seed_use_all_repo "$use_all_remotes/acme/epsilon.git" "$old_src"
+cat > "$use_all_remotes/acme/epsilon.git/hooks/pre-receive" <<'HOOK'
+#!/usr/bin/env bash
+exit 1
+HOOK
+chmod +x "$use_all_remotes/acme/epsilon.git/hooks/pre-receive"
+mkdir -p "$use_all_fixtures/acme_epsilon"
+printf main > "$use_all_fixtures/acme_epsilon/default_branch"
+printf v1.0.1 > "$use_all_fixtures/acme_epsilon/pinned_version"
+
+printf 'acme/alpha\nacme/beta\nacme/gamma\nacme/delta\nacme/epsilon\n' > "$use_all_home/repos"
+
+run_use_all() {
+  local mode=${1:-y} version=${2:-}
+  local -a env_args=(
+    PATH="$use_all_gh_bin:$use_all_bin"
+    HARNESS_HOME="$use_all_home" HARNESS_TAGS_URL="file://$tags_json" HARNESS_RELEASE_SRC="file://$release_src"
+    HARNESS_REMOTE_BASE="file://$use_all_remotes" USE_ALL_FIXTURES="$use_all_fixtures" USE_ALL_PR_LOG="$use_all_pr_log"
+    GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+  )
+  local -a version_arg=()
+  [ -n "$version" ] && version_arg=("$version")
+  if [ "$mode" = "--dry-run" ]; then
+    env "${env_args[@]}" "$new_src/bin/harness-cli" use "${version_arg[@]}" --all --dry-run </dev/null
+  else
+    printf '%s\n' "$mode" | env "${env_args[@]}" "$new_src/bin/harness-cli" use "${version_arg[@]}" --all
+  fi
+}
+
+bare_branches() { git -C "$1" for-each-ref --format='%(refname:short)'; }
+
+before_alpha_branches=$(bare_branches "$use_all_remotes/acme/alpha.git")
+before_alpha_main=$(git -C "$use_all_remotes/acme/alpha.git" rev-parse main)
+
+if output=$(run_use_all --dry-run 2>&1); then
+  fail "expected use --all --dry-run to exit non-zero while acme/delta is unreadable, got: $output"
+fi
+grep -qF "acme/alpha: 1.0.1 -> 1.9.9" <<<"$output" || fail "expected the dry run to list acme/alpha's transition, got: $output"
+grep -qF "acme/beta: already on 1.9.9" <<<"$output" || fail "expected the dry run to report acme/beta already on target, got: $output"
+grep -qF "acme/gamma: upgrade pull request to 1.9.9 already open: https://github.com/acme/gamma/pull/7" <<<"$output" || fail "expected the dry run to report acme/gamma's open pull request, got: $output"
+grep -qF "acme/delta: could not read" <<<"$output" || fail "expected the dry run to report acme/delta as unreadable, got: $output"
+grep -qF "acme/epsilon: 1.0.1 -> 1.9.9" <<<"$output" || fail "expected the dry run to list acme/epsilon's transition, got: $output"
+grep -qF "Dry run: nothing written." <<<"$output" || fail "expected the dry run to say it wrote nothing, got: $output"
+[ "$(bare_branches "$use_all_remotes/acme/alpha.git")" = "$before_alpha_branches" ] || fail "expected use --all --dry-run to leave acme/alpha's branches untouched"
+[ -s "$use_all_pr_log" ] && fail "expected use --all --dry-run to open no pull requests"
+echo "✓ use --all --dry-run lists every recorded repo's transition and writes nothing"
+
+if output=$(run_use_all y 2>&1); then
+  fail "expected use --all to exit non-zero while acme/delta is unreadable, got: $output"
+fi
+grep -qF "acme/alpha: opened https://github.com/acme/alpha/pull/1" <<<"$output" || fail "expected use --all to open acme/alpha's upgrade pull request, got: $output"
+echo "✓ use --all opens an upgrade pull request for the one repo behind with no open PR"
+
+grep -qF "acme/epsilon: push refused" <<<"$output" || fail "expected use --all to report acme/epsilon's refused push, got: $output"
+git -C "$use_all_remotes/acme/epsilon.git" rev-parse harness-use/1.9.9 >/dev/null 2>&1 && fail "expected acme/epsilon's refused push to leave no harness-use/1.9.9 branch"
+echo "✓ use --all reports a refused push and still upgrades the other repos"
+
+[ "$(git -C "$use_all_remotes/acme/alpha.git" rev-parse main)" = "$before_alpha_main" ] || fail "expected use --all to never push to a repo's default branch"
+echo "✓ use --all never pushes to a repo's default branch"
+
+alpha_upgrade_branch="$use_all_remotes/acme/alpha.git"
+git -C "$alpha_upgrade_branch" rev-parse harness-use/1.9.9 >/dev/null 2>&1 || fail "expected use --all to push the harness-use/1.9.9 branch to acme/alpha"
+[ "$(git -C "$alpha_upgrade_branch" show harness-use/1.9.9:.claude/HARNESS_VERSION)" = "v1.9.9" ] || fail "expected acme/alpha's pushed branch to carry v1.9.9's files"
+echo "✓ use --all's pushed branch carries the target release's files"
+
+git -C "$use_all_remotes/acme/beta.git" rev-parse harness-use/1.9.9 >/dev/null 2>&1 && fail "expected use --all to never touch acme/beta, already on target"
+git -C "$use_all_remotes/acme/gamma.git" rev-parse harness-use/1.9.9 >/dev/null 2>&1 && fail "expected use --all to never touch acme/gamma, already has an open upgrade pull request"
+[ "$(wc -l < "$use_all_pr_log")" -eq 1 ] || fail "expected use --all to open exactly one pull request (acme/alpha only), got: $(cat "$use_all_pr_log")"
+echo "✓ use --all skips a repo already on target and one with an open upgrade pull request"
+
+# acme/alpha's default branch is still pinned at v1.0.1 (use --all never
+# touched it, only pushed a side branch), so targeting 1.0.1 explicitly
+# now treats *it* as already there and acme/beta (pinned v1.9.9) as the
+# one needing a rollback - proving use <version> --all resolves a named,
+# older release the same way a single-repo rollback does.
+if output=$(run_use_all --dry-run 1.0.1 2>&1); then
+  fail "expected use 1.0.1 --all --dry-run to exit non-zero while acme/delta is unreadable, got: $output"
+fi
+grep -qF "acme/alpha: already on 1.0.1" <<<"$output" || fail "expected acme/alpha to already be on the rolled-back target, got: $output"
+grep -qF "acme/beta: 1.9.9 -> 1.0.1" <<<"$output" || fail "expected acme/beta to need a rollback to 1.0.1, got: $output"
+echo "✓ use <version> --all targets a named release, including a rollback"
+
+# --- use --all's confirmation ---
+
+decline_bare="$use_all_remotes/acme/decline.git"
+seed_use_all_repo "$decline_bare" "$old_src"
+mkdir -p "$use_all_fixtures/acme_decline"
+printf main > "$use_all_fixtures/acme_decline/default_branch"
+printf v1.0.1 > "$use_all_fixtures/acme_decline/pinned_version"
+printf 'acme/decline\n' > "$use_all_home/repos"
+: > "$use_all_pr_log"
+
+if ! output=$(run_use_all n 2>&1); then
+  echo "$output" >&2
+  fail "harness use --all failed when the user declined"
+fi
+grep -qF "Skipped" <<<"$output" || fail "expected a declined use --all to say it skipped, got: $output"
+git -C "$decline_bare" rev-parse harness-use/1.9.9 >/dev/null 2>&1 && fail "expected a declined use --all to push nothing"
+[ ! -s "$use_all_pr_log" ] || fail "expected a declined use --all to open no pull requests"
+echo "✓ declining use --all's confirmation pushes and opens nothing"
+
+[ "$(git status --porcelain)" = "$local_checkout_status_before" ] || fail "expected use --all to leave this local checkout untouched"
+echo "✓ use --all never touches the maintainer's local checkout"
 
 echo
 echo "use/uninstall round trip: all passed"

@@ -48,6 +48,7 @@ Commands:
   install [<version>]  Cache a CLI release (latest if omitted) in the machine-wide $HARNESS_HOME store; never touches a repo
   versions         List every release cached in $HARNESS_HOME, marking the one this repo is pinned to
   use [<version>] [--dry-run]  Pull the latest (or a named) release into this repo, first time or switching; --dry-run only previews it
+  use [<version>] --all [--dry-run]  List every recorded repo's pinned and target release, then open one upgrade pull request per repo that's behind; --dry-run only previews it. Run from any directory
   upgrade [--dry-run]  Deprecated alias of use for an already set-up repo; removed in v2
   doctor [--fire]  Check this repo's setup end to end; --fire also fires the routine once
   issue <number>   Fire the "Issue to PR" routine for one issue, bypassing GitHub Actions
@@ -60,8 +61,8 @@ Commands:
   uninstall        Remove the harness files and the CLAUDE.md import
   -v, --version    Print the harness version this repo runs
 
-Run it from anywhere inside your project's git repo. install, versions, and
-status --all work outside a repo too.
+Run it from anywhere inside your project's git repo. install, versions,
+status --all, and use --all work outside a repo too.
 EOF
 }
 
@@ -464,19 +465,19 @@ USE_COMMAND_NAME=use
 
 cmd_use() {
   require_tools curl jq
-  cd_repo_root
 
-  local dry_run=0 requested=""
+  local dry_run=0 requested="" all=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) dry_run=1 ;;
+      --all) all=1 ;;
       -*)
-        echo "Unknown option: $1. Usage: harness $USE_COMMAND_NAME [<version>] [--dry-run]" >&2
+        echo "Unknown option: $1. Usage: harness $USE_COMMAND_NAME [<version>] [--dry-run] [--all]" >&2
         exit 1
         ;;
       *)
         if [ -n "$requested" ]; then
-          echo "Usage: harness $USE_COMMAND_NAME [<version>] [--dry-run]" >&2
+          echo "Usage: harness $USE_COMMAND_NAME [<version>] [--dry-run] [--all]" >&2
           exit 1
         fi
         requested=$1
@@ -484,6 +485,13 @@ cmd_use() {
     esac
     shift
   done
+
+  if [ "$all" -eq 1 ]; then
+    cmd_use_all "$dry_run" "$requested"
+    return
+  fi
+
+  cd_repo_root
 
   local current
   current=$(cat .claude/HARNESS_VERSION 2>/dev/null || true)
@@ -567,6 +575,201 @@ cmd_use() {
     printf '\n%s\n' "$RULES_IMPORT" >> CLAUDE.md
   fi
   echo "Pulled in ${target#v}. Review the diff and commit."
+}
+
+# https://github.com by default; overridable for tests via
+# HARNESS_REMOTE_BASE, same style as harness_release_src() and
+# harness_tags_url().
+repo_clone_url() {
+  echo "${HARNESS_REMOTE_BASE:-https://github.com}/$1.git"
+}
+
+# Via the contents API, so use --all never has to clone just to check one pin.
+remote_pinned_version() {
+  local repo=$1 branch=$2 encoded
+  encoded=$(gh api --method GET "repos/$repo/contents/.claude/HARNESS_VERSION" -f ref="$branch" --jq '.content' 2>/dev/null) || return 1
+  [ -n "$encoded" ] && [ "$encoded" != null ] || return 1
+  tr -d '\n' <<< "$encoded" | base64 -d 2>/dev/null
+}
+
+# Fails only on a lookup error, never on "no such PR", so a caller can tell the two apart.
+existing_upgrade_pr_url() {
+  local repo=$1 branch=$2 owner
+  owner=${repo%%/*}
+  gh api --method GET "repos/$repo/pulls" -f state=open -f "head=$owner:$branch" --jq '.[0].html_url // empty' 2>/dev/null
+}
+
+use_all_pr_body() {
+  local current=$1 target=$2
+  printf 'Opened by harness use --all. Pulls in harness %s (from %s); review it like any other release: %s\n' \
+    "${target#v}" "${current#v}" "https://github.com/Eschults/harness/releases/tag/$target"
+}
+
+# Clones owner/repo $1's default branch $3 to a scratch directory, pulls in
+# release $4's files onto new branch $2, commits, and pushes it, then opens
+# a pull request back to $3; $5 is the repo's current pin, for the PR body.
+# Echoes the pull request's URL on success, or one line saying why on
+# failure, so the caller can print it as the reason either way. Never
+# touches $3 itself, and never a local checkout: the clone is scratch-only
+# and removed before this returns.
+execute_use_all_upgrade() {
+  local repo=$1 branch=$2 base_branch=$3 target=$4 current=$5
+  local tmp base pr_url
+  tmp=$(mktemp -d) || { echo "could not create a scratch directory"; return 1; }
+
+  if ! git clone --quiet --depth 1 --branch "$base_branch" "$(repo_clone_url "$repo")" "$tmp" 2>/dev/null; then
+    rm -rf "$tmp"
+    echo "could not clone (access lost, or $base_branch unreadable)"
+    return 1
+  fi
+
+  # A same-named branch can be left over from an earlier run that pushed
+  # but then failed to open the PR; the caller already confirmed no open
+  # PR uses it, so clearing it first keeps a retry's push from being
+  # rejected as a non-fast-forward update instead of truly refused.
+  git -C "$tmp" push --quiet origin --delete "$branch" >/dev/null 2>&1 || true
+
+  if ! git -C "$tmp" checkout -q -b "$branch" 2>/dev/null; then
+    rm -rf "$tmp"
+    echo "could not create the branch $branch"
+    return 1
+  fi
+
+  base=$(harness_release_src "$target")
+  if ! (cd "$tmp" && fetch_release_files "$base") 2>/dev/null; then
+    rm -rf "$tmp"
+    echo "could not fetch ${target#v}'s files"
+    return 1
+  fi
+  (cd "$tmp" && remove_legacy_files) >/dev/null
+  if ! grep -qF "$RULES_IMPORT" "$tmp/CLAUDE.md" 2>/dev/null; then
+    printf '\n%s\n' "$RULES_IMPORT" >> "$tmp/CLAUDE.md"
+  fi
+
+  if [ -z "$(git -C "$tmp" status --porcelain)" ]; then
+    rm -rf "$tmp"
+    echo "nothing to change"
+    return 1
+  fi
+
+  if ! git -C "$tmp" add -A 2>/dev/null || ! git -C "$tmp" commit -q -m "Pull in harness ${target#v}" 2>/dev/null; then
+    rm -rf "$tmp"
+    echo "could not commit the release files"
+    return 1
+  fi
+
+  if ! git -C "$tmp" push -q -u origin "$branch" 2>/dev/null; then
+    rm -rf "$tmp"
+    echo "push refused (check the token's permission to push and to change workflow files)"
+    return 1
+  fi
+  rm -rf "$tmp"
+
+  if ! pr_url=$(gh api "repos/$repo/pulls" -f title="Pull in harness ${target#v}" -f head="$branch" -f base="$base_branch" \
+    -f body="$(use_all_pr_body "$current" "$target")" --jq '.html_url' 2>/dev/null) || [ -z "$pr_url" ]; then
+    echo "pushed $branch but could not open the pull request"
+    return 1
+  fi
+  echo "$pr_url"
+}
+
+# `harness use [<version>] --all [--dry-run]`: for every repo use, doctor,
+# or status has recorded ($HARNESS_HOME/repos), lists its pinned and
+# target release, then (unless --dry-run) asks once and opens one pull
+# request per repo that's behind, skipping one already on the target or
+# with an upgrade pull request to it already open. Never touches a local
+# checkout, and never pushes to a repo's own default branch. A repo it
+# can't read or upgrade gets one line saying why and the rest still run;
+# exits non-zero if any repo failed.
+cmd_use_all() {
+  local dry_run=$1 requested=$2
+  require_tools curl jq gh
+  require_gh_authenticated
+  gh auth setup-git >/dev/null 2>&1 || true
+
+  local file
+  file=$(known_repos_file)
+  if [ ! -s "$file" ]; then
+    echo "No repos recorded yet; run harness use, doctor, or status in a repo to record it."
+    return 0
+  fi
+
+  local target major_bare
+  major_bare=$(harness_major); major_bare=${major_bare#v}
+  if [ -n "$requested" ]; then
+    target=$(to_release_tag "$requested")
+    require_known_release "$target"
+  else
+    target=$(latest_harness_version)
+    if [ -z "$target" ]; then
+      echo "No $major_bare.Y.Z release tag found at $(harness_tags_url)" >&2
+      exit 1
+    fi
+  fi
+
+  local repo use_all_failed=0
+  local -a todo_repos=() todo_branches=() todo_bases=() todo_currents=()
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    local default_branch current branch url
+    if ! default_branch=$(gh api "repos/$repo" --jq .default_branch 2>/dev/null) || [ -z "$default_branch" ]; then
+      echo "$repo: could not read (deleted, renamed, or access lost)"
+      use_all_failed=1
+      continue
+    fi
+    if ! current=$(remote_pinned_version "$repo" "$default_branch"); then
+      echo "$repo: could not read .claude/HARNESS_VERSION on $default_branch (harness not on the default branch, or access lost)"
+      use_all_failed=1
+      continue
+    fi
+    if [ "$current" = "$target" ]; then
+      echo "$repo: already on ${target#v}"
+      continue
+    fi
+    branch="harness-use/${target#v}"
+    if ! url=$(existing_upgrade_pr_url "$repo" "$branch"); then
+      echo "$repo: could not check for an open upgrade pull request"
+      use_all_failed=1
+      continue
+    fi
+    if [ -n "$url" ]; then
+      echo "$repo: upgrade pull request to ${target#v} already open: $url"
+      continue
+    fi
+    echo "$repo: ${current#v} -> ${target#v}"
+    todo_repos+=("$repo"); todo_branches+=("$branch"); todo_bases+=("$default_branch"); todo_currents+=("$current")
+  done < "$file"
+
+  echo
+  if [ "$dry_run" -eq 1 ]; then
+    echo "Dry run: nothing written."
+    exit "$use_all_failed"
+  fi
+
+  if [ "${#todo_repos[@]}" -eq 0 ]; then
+    echo "Nothing to upgrade."
+    exit "$use_all_failed"
+  fi
+
+  local confirm
+  read -rp "Open ${#todo_repos[@]} pull request(s), one per repo above with a version change? [y/N] " confirm
+  if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+    echo "Skipped. Re-run harness use --all when you're ready."
+    exit "$use_all_failed"
+  fi
+
+  local i result
+  for i in "${!todo_repos[@]}"; do
+    repo=${todo_repos[$i]}
+    if result=$(execute_use_all_upgrade "$repo" "${todo_branches[$i]}" "${todo_bases[$i]}" "$target" "${todo_currents[$i]}"); then
+      echo "$repo: opened $result"
+    else
+      echo "$repo: $result"
+      use_all_failed=1
+    fi
+  done
+
+  exit "$use_all_failed"
 }
 
 cmd_uninstall() {
@@ -1664,10 +1867,18 @@ cmd_version() {
 
 # Deprecated alias of use, kept for pre-v1.9 scripts and the v1.3.x hand-off; remove in v2.
 cmd_upgrade() {
-  cd_repo_root
-  if [ ! -f .claude/HARNESS_VERSION ]; then
-    echo "The harness isn't set up in this repo, so there is nothing to upgrade; run harness use to set it up." >&2
-    exit 1
+  local arg all=0
+  for arg in "$@"; do
+    [ "$arg" = "--all" ] && all=1
+  done
+  # --all is its own, repo-less command (cmd_use_all); the local-repo
+  # checks below don't apply to it and would wrongly block it.
+  if [ "$all" -eq 0 ]; then
+    cd_repo_root
+    if [ ! -f .claude/HARNESS_VERSION ]; then
+      echo "The harness isn't set up in this repo, so there is nothing to upgrade; run harness use to set it up." >&2
+      exit 1
+    fi
   fi
   if [ -z "${HARNESS_UPGRADE_CONFIRMED:-}" ]; then
     echo "harness upgrade is deprecated and will be removed in v2; run harness use instead." >&2
