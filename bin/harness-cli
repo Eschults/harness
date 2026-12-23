@@ -584,10 +584,7 @@ repo_clone_url() {
   echo "${HARNESS_REMOTE_BASE:-https://github.com}/$1.git"
 }
 
-# Reads owner/repo $1's .claude/HARNESS_VERSION from its default branch $2
-# via the contents API, so use --all never has to clone just to check a
-# pin. Fails (non-zero) on any lookup error, including the file genuinely
-# missing (harness not on that branch).
+# Via the contents API, so use --all never has to clone just to check one pin.
 remote_pinned_version() {
   local repo=$1 branch=$2 encoded
   encoded=$(gh api --method GET "repos/$repo/contents/.claude/HARNESS_VERSION" -f ref="$branch" --jq '.content' 2>/dev/null) || return 1
@@ -595,9 +592,7 @@ remote_pinned_version() {
   tr -d '\n' <<< "$encoded" | base64 -d 2>/dev/null
 }
 
-# Echoes the URL of owner/repo $1's open pull request from branch $2, or
-# nothing if there is none. Fails (non-zero) only on a lookup error, never
-# on "no such PR", so a caller can tell the two apart.
+# Fails only on a lookup error, never on "no such PR", so a caller can tell the two apart.
 existing_upgrade_pr_url() {
   local repo=$1 branch=$2 owner
   owner=${repo%%/*}
@@ -627,6 +622,12 @@ execute_use_all_upgrade() {
     echo "could not clone (access lost, or $base_branch unreadable)"
     return 1
   fi
+
+  # A same-named branch can be left over from an earlier run that pushed
+  # but then failed to open the PR; the caller already confirmed no open
+  # PR uses it, so clearing it first keeps a retry's push from being
+  # rejected as a non-fast-forward update instead of truly refused.
+  git -C "$tmp" push --quiet origin --delete "$branch" >/dev/null 2>&1 || true
 
   if ! git -C "$tmp" checkout -q -b "$branch" 2>/dev/null; then
     rm -rf "$tmp"
@@ -1866,10 +1867,18 @@ cmd_version() {
 
 # Deprecated alias of use, kept for pre-v1.9 scripts and the v1.3.x hand-off; remove in v2.
 cmd_upgrade() {
-  cd_repo_root
-  if [ ! -f .claude/HARNESS_VERSION ]; then
-    echo "The harness isn't set up in this repo, so there is nothing to upgrade; run harness use to set it up." >&2
-    exit 1
+  local arg all=0
+  for arg in "$@"; do
+    [ "$arg" = "--all" ] && all=1
+  done
+  # --all is its own, repo-less command (cmd_use_all); the local-repo
+  # checks below don't apply to it and would wrongly block it.
+  if [ "$all" -eq 0 ]; then
+    cd_repo_root
+    if [ ! -f .claude/HARNESS_VERSION ]; then
+      echo "The harness isn't set up in this repo, so there is nothing to upgrade; run harness use to set it up." >&2
+      exit 1
+    fi
   fi
   if [ -z "${HARNESS_UPGRADE_CONFIRMED:-}" ]; then
     echo "harness upgrade is deprecated and will be removed in v2; run harness use instead." >&2

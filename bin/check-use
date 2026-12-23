@@ -874,6 +874,26 @@ grep -q "run harness use to set it up" <<<"$output" || fail "expected upgrade to
 [ "$(find "$not_set_up_repo" -mindepth 1 -maxdepth 1 ! -name .git)" = "" ] || fail "expected upgrade to write nothing in a repo without the harness"
 echo "✓ upgrade refuses, and writes nothing, in a repo without the harness"
 
+# Regression: cmd_upgrade used to call cd_repo_root even for --all, so
+# `harness upgrade --all` failed outside a repo instead of behaving like
+# `harness use --all`.
+upgrade_all_home="$scratch/upgrade-all-home"
+mkdir -p "$upgrade_all_home"
+authed_gh_bin="$scratch/authed_gh_bin"
+mkdir -p "$authed_gh_bin"
+cat > "$authed_gh_bin/gh" <<'STUBEOF'
+#!/usr/bin/env bash
+exit 0
+STUBEOF
+chmod +x "$authed_gh_bin/gh"
+if ! output=$(cd "$outside_repo" && PATH="$authed_gh_bin:$no_gh_bin" HARNESS_HOME="$upgrade_all_home" "$new_src/bin/harness-cli" upgrade --all --dry-run </dev/null 2>&1); then
+  echo "$output" >&2
+  fail "harness upgrade --all failed outside a git repo"
+fi
+grep -q "Not inside a git repo" <<<"$output" && fail "expected upgrade --all to behave like use --all outside a repo, got: $output"
+grep -qF "No repos recorded yet" <<<"$output" || fail "expected upgrade --all to run use --all's repo-less listing, got: $output"
+echo "✓ upgrade --all runs from outside a git repo, same as use --all"
+
 if output=$("$new_src/bin/harness-cli" bogus 2>&1); then
   fail "expected an unknown command to fail"
 fi
