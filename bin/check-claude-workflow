@@ -175,6 +175,11 @@ grep -qxF "        if: steps.fire.outcome == 'success'" "$workflow" ||
   fail "expected \"Link the session on the issue\" to require steps.fire.outcome == 'success', not plain success(); check its if: in $workflow"
 echo "✓ the fire step is gated on HARNESS_PAUSED and on an open blocker, and the link step on fire's own outcome"
 
+# --- the failure report must catch every step that can fail before it, not just "Fire the routine" ---
+grep -qxF "        if: failure() && (steps.check-blockers.outcome == 'failure' || steps.fire.outcome == 'failure' || steps.report-waiting.outcome == 'failure')" "$workflow" ||
+  fail "expected \"Report the failure on the issue\" to also catch a failed \"Check blockers\" or \"Report waiting on a blocker\" step, not just fire; check its if: in $workflow"
+echo "✓ the failure report catches a failed blockers check or waiting comment, not just a failed fire"
+
 # --- the "Check blockers" step ---
 blockers_script="$scratch/blockers.sh"
 extract_step "Check blockers" > "$blockers_script"

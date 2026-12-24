@@ -26,10 +26,7 @@ jobs:
     permissions:
       issues: write
     steps:
-      # Lets a human plan a feature as ordered issues and label them all at
-      # once: GitHub's own "blocked by" relationship (set on the issue, or
-      # via `gh issue edit --add-blocked-by`) holds the order, this just
-      # reads it. Needs no extra permission: dependencies ride on issues:write.
+      # Reads GitHub's own "blocked by" relationship, so ordered issues can be labeled together.
       - name: Check blockers
         id: check-blockers
         if: vars.HARNESS_PAUSED != 'true'
@@ -110,6 +107,7 @@ jobs:
       # Nothing watches for the blockers to close yet; remove and re-add the
       # claude label by hand once they do (harness status shows this wait).
       - name: Report waiting on a blocker
+        id: report-waiting
         if: steps.check-blockers.outputs.blocked == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -135,7 +133,7 @@ jobs:
           gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
 
       - name: Report the failure on the issue
-        if: failure() && (steps.check-blockers.outcome == 'failure' || steps.fire.outcome == 'failure')
+        if: failure() && (steps.check-blockers.outcome == 'failure' || steps.fire.outcome == 'failure' || steps.report-waiting.outcome == 'failure')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
