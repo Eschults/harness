@@ -368,8 +368,9 @@ assert_contains "$output" "#50 Gadget bug (2d old)" "second repo's issue listed"
 grep -qF "Nothing waiting on a human right now." <<<"$output" &&
   fail "expected the aggregate nothing-waiting line to be withheld while a repo has an open issue, got: $output"
 gadgets_section=$(sed -n '/^## acme\/gadgets$/,/^$/p' <<<"$output")
-[ "$(grep -c '^$' <<<"$gadgets_section")" -le 1 ] && [ "$(wc -l <<<"$gadgets_section")" -ge 5 ] ||
+if [ "$(grep -c '^$' <<<"$gadgets_section")" -gt 1 ] || [ "$(wc -l <<<"$gadgets_section")" -lt 5 ]; then
   fail "expected a repo's lines with no blank line between them, got: $gadgets_section"
+fi
 echo "✓ status --all prints a section per recorded repo, run from outside any git repo"
 
 # --- every recorded repo empty: the single aggregate nothing-waiting line ---
