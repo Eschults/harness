@@ -1322,6 +1322,16 @@ status_paused_line() {
   fi
 }
 
+# "#5, #6" for issue $2's open blockers in repo $1 ('{owner}/{repo}' or an
+# explicit owner/repo), or empty when it has none. A failed lookup also
+# prints nothing: this is a display aid, so a flaky call hides the note
+# rather than failing the whole status.
+issue_waiting_on_text() {
+  local repo=$1 number=$2 deps
+  deps=$(gh api "repos/$repo/issues/$number/dependencies/blocked_by" 2>/dev/null) || return 0
+  jq -r '[.[] | select(.state == "open") | "#" + (.number | tostring)] | join(", ")' <<< "$deps"
+}
+
 # status_issue_count is global, not local, so the caller can still read it after this returns. $1: owner/repo, or the current directory's repo when omitted.
 print_status_issues() {
   local repo=${1:-'{owner}/{repo}'} issues_file issues
@@ -1335,9 +1345,12 @@ print_status_issues() {
   status_issue_count=$(jq 'length' <<< "$issues")
 
   echo "Open issues labeled claude: $status_issue_count"
-  local number title created_at
+  local number title created_at waiting_on suffix
   while IFS=$'\t' read -r number title created_at; do
-    echo "  #$number $title ($(age_from_iso "$created_at") old)"
+    waiting_on=$(issue_waiting_on_text "$repo" "$number")
+    suffix=""
+    [ -n "$waiting_on" ] && suffix=", waiting on $waiting_on"
+    echo "  #$number $title ($(age_from_iso "$created_at") old$suffix)"
   done < <(jq -r '.[] | [.number, (.title | gsub("['"$TITLE_CONTROL_CHARS_CLASS"']"; "")), .created_at] | @tsv' <<< "$issues")
   # Without this, the loop's own exit status (1 at EOF, or whatever its
   # last iteration's conditional left behind) would leak out as this

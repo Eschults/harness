@@ -108,6 +108,15 @@ case "$1 $2" in
     [ -f "$f" ] || { echo "stub gh: no fixture for pulls page $page (repo=$repo)" >&2; exit 1; }
     cat "$f"
     ;;
+  # Deliberately lenient: a missing fixture means "no blockers", unlike the
+  # strict issues/pulls pages above, since most test issues have none and
+  # wiring a fixture for every one of them would test nothing extra.
+  "api repos/"*"/issues/"*"/dependencies/blocked_by")
+    [ "${STUB_GH_DEPS_EXIT:-0}" = 0 ] || exit "${STUB_GH_DEPS_EXIT}"
+    number=$(cut -d/ -f5 <<<"$2")
+    f="$dir/blocked-by-issue-$number.json"
+    if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi
+    ;;
   *) exit 1 ;;
 esac
 STUB
@@ -156,6 +165,18 @@ pr() {
      created_at: $created, labels: $labels, body: $body}'
 }
 
+# blocker <number> <state>
+blocker() {
+  jq -cn --arg number "$1" --arg state "$2" '{number: ($number | tonumber), state: $state}'
+}
+
+# Writes a dependencies/blocked_by fixture for issue $2 in dir $1, from blocker() items.
+set_blocked_by() {
+  local dir=$1 number=$2
+  shift 2
+  jq -s '.' <(printf '%s\n' "$@") > "$dir/blocked-by-issue-$number.json"
+}
+
 # --- nothing waiting: both lists empty ---
 reset_fixtures
 output=$(run_status) || fail "expected an empty repo to succeed, got: $output"
@@ -183,6 +204,37 @@ assert_contains "$output" "#21 Fix: bug (ready for review, risk:low, 12h old)" "
 grep -qF "Human work" <<<"$output" && fail "expected a PR not on a claude/ branch to be excluded, got: $output"
 assert_contains "$output" "Next to Build will skip its next scheduled run while either list above is non-empty." "skip-next-run line"
 echo "✓ open issues and claude/ PRs are listed with number, title, age, draft state, and risk tier; other branches excluded"
+
+# --- an open issue blocked by another still-open issue: the waiting note names it ---
+reset_fixtures
+issue_blocked=$(issue 40 "Add widget" 2026-10-30T00:00:00Z)
+jq -s '.' <(echo "$issue_blocked") > "$fixtures/issues-page-1.json"
+set_blocked_by "$fixtures" 40 "$(blocker 5 open)"
+output=$(run_status) || fail "expected a blocked issue to still succeed, got: $output"
+assert_contains "$output" "#40 Add widget (1d old, waiting on #5)" "waiting note names the open blocker"
+echo "✓ an issue blocked by an open issue shows which one it is waiting on"
+
+# --- an issue whose blockers are all closed, and one blocked by several
+# issues, only the still-open ones named ---
+reset_fixtures
+issue_done=$(issue 41 "Closed blocker" 2026-10-30T00:00:00Z)
+issue_mixed=$(issue 42 "Mixed blockers" 2026-10-30T00:00:00Z)
+jq -s '.' <(echo "$issue_done") <(echo "$issue_mixed") > "$fixtures/issues-page-1.json"
+set_blocked_by "$fixtures" 41 "$(blocker 5 closed)"
+set_blocked_by "$fixtures" 42 "$(blocker 5 closed)" "$(blocker 6 open)" "$(blocker 7 open)"
+output=$(run_status) || fail "expected mixed blocker states to succeed, got: $output"
+assert_contains "$output" "#41 Closed blocker (1d old)" "no waiting note when every blocker is closed"
+grep -qF "#41 Closed blocker (1d old, waiting" <<<"$output" && fail "expected no waiting note for issue 41, got: $output"
+assert_contains "$output" "#42 Mixed blockers (1d old, waiting on #6, #7)" "waiting note lists only the open blockers"
+echo "✓ a closed blocker adds no waiting note, and a mixed one names only the open blockers"
+
+# --- a failed blockers lookup shows no waiting note rather than failing status, since it is a display aid ---
+reset_fixtures
+issue_unknown=$(issue 43 "Unknown blockers" 2026-10-30T00:00:00Z)
+jq -s '.' <(echo "$issue_unknown") > "$fixtures/issues-page-1.json"
+output=$(STUB_GH_DEPS_EXIT=1 run_status) || fail "expected a failed blockers lookup to still succeed, got: $output"
+assert_contains "$output" "#43 Unknown blockers (1d old)" "issue line prints with no waiting note"
+echo "✓ a failed blockers lookup shows no waiting note instead of failing the whole status"
 
 # --- a title with a literal tab must not shift later TSV fields: jq's @tsv
 # escapes embedded tabs within a field, so the title renders with a literal
@@ -361,10 +413,11 @@ jq -n '[]' > "$fixtures/by-repo/acme/widgets/pulls-page-1.json"
 issue_g=$(issue 50 "Gadget bug" 2026-10-29T00:00:00Z)
 jq -s '.' <(echo "$issue_g") > "$fixtures/by-repo/acme/gadgets/issues-page-1.json"
 jq -n '[]' > "$fixtures/by-repo/acme/gadgets/pulls-page-1.json"
+set_blocked_by "$fixtures/by-repo/acme/gadgets" 50 "$(blocker 9 open)"
 output=$(run_status_all) || fail "expected --all over two recorded repos to succeed, got: $output"
 assert_contains "$output" "## acme/widgets" "first repo heading"
 assert_contains "$output" "## acme/gadgets" "second repo heading"
-assert_contains "$output" "#50 Gadget bug (2d old)" "second repo's issue listed"
+assert_contains "$output" "#50 Gadget bug (2d old, waiting on #9)" "second repo's issue listed, waiting note resolved against the right repo"
 grep -qF "Nothing waiting on a human right now." <<<"$output" &&
   fail "expected the aggregate nothing-waiting line to be withheld while a repo has an open issue, got: $output"
 gadgets_section=$(sed -n '/^## acme\/gadgets$/,/^$/p' <<<"$output")
