@@ -26,11 +26,29 @@ jobs:
     permissions:
       issues: write
     steps:
+      # Reads GitHub's own "blocked by" relationship, so ordered issues can be labeled together.
+      - name: Check blockers
+        id: check-blockers
+        if: vars.HARNESS_PAUSED != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          blocked_by=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/dependencies/blocked_by")
+          open_blockers=$(jq -c '[.[] | select(.state == "open") | .number]' <<<"$blocked_by")
+          if [ "$open_blockers" = "[]" ]; then
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "blockers=$open_blockers" >> "$GITHUB_OUTPUT"
+          fi
+
       # The payload only names the issue; the session reads it with gh, so
       # no attacker-controlled text lands inside the prompt.
       - name: Fire the routine
         id: fire
-        if: vars.HARNESS_PAUSED != 'true'
+        if: vars.HARNESS_PAUSED != 'true' && steps.check-blockers.outputs.blocked != 'true'
         env:
           ROUTINE_ID: ${{ vars.CLAUDE_ROUTINE_ID }}
           ROUTINE_TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN }}
@@ -86,6 +104,21 @@ jobs:
           body="The harness is paused (HARNESS_PAUSED=true); run harness resume, then remove and re-add the claude label to start a run."
           gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
 
+      # Nothing watches for the blockers to close yet; remove and re-add the
+      # claude label by hand once they do (harness status shows this wait).
+      - name: Report waiting on a blocker
+        id: report-waiting
+        if: steps.check-blockers.outputs.blocked == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          BLOCKERS: ${{ steps.check-blockers.outputs.blockers }}
+        run: |
+          set -euo pipefail
+          list=$(jq -r 'map("#" + (. | tostring)) | join(", ")' <<<"$BLOCKERS")
+          body="Waiting on $list to close before this starts. Remove and re-add the claude label once every blocker above is closed."
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+
       # The session outlives this job, so the issue is the only place a human
       # reliably finds it. A stalled `claude` label that nobody knows about is
       # the worst failure mode this harness has, so report both outcomes.
@@ -100,7 +133,7 @@ jobs:
           gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
 
       - name: Report the failure on the issue
-        if: failure() && steps.fire.outcome == 'failure'
+        if: failure() && (steps.check-blockers.outcome == 'failure' || steps.fire.outcome == 'failure' || steps.report-waiting.outcome == 'failure')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}

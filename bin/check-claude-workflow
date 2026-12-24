@@ -168,10 +168,103 @@ echo "✓ 200 with a session URL succeeds and writes session-url=<url>, after ca
 # must skip the POST entirely, not just fail it, and the step after fire
 # must never claim success when fire itself was skipped.
 grep -qxF "        if: vars.HARNESS_PAUSED != 'true'" "$workflow" ||
-  fail "expected the \"Fire the routine\" step to skip while HARNESS_PAUSED is true; check its if: in $workflow"
+  fail "expected the \"Check blockers\" step to skip while HARNESS_PAUSED is true; check its if: in $workflow"
+grep -qxF "        if: vars.HARNESS_PAUSED != 'true' && steps.check-blockers.outputs.blocked != 'true'" "$workflow" ||
+  fail "expected the \"Fire the routine\" step to also skip while an open blocker is found; check its if: in $workflow"
 grep -qxF "        if: steps.fire.outcome == 'success'" "$workflow" ||
   fail "expected \"Link the session on the issue\" to require steps.fire.outcome == 'success', not plain success(); check its if: in $workflow"
-echo "✓ the fire step is gated on HARNESS_PAUSED, and the link step on fire's own outcome"
+echo "✓ the fire step is gated on HARNESS_PAUSED and on an open blocker, and the link step on fire's own outcome"
+
+# --- the failure report must catch every step that can fail before it, not just "Fire the routine" ---
+grep -qxF "        if: failure() && (steps.check-blockers.outcome == 'failure' || steps.fire.outcome == 'failure' || steps.report-waiting.outcome == 'failure')" "$workflow" ||
+  fail "expected \"Report the failure on the issue\" to also catch a failed \"Check blockers\" or \"Report waiting on a blocker\" step, not just fire; check its if: in $workflow"
+echo "✓ the failure report catches a failed blockers check or waiting comment, not just a failed fire"
+
+# --- the "Check blockers" step ---
+blockers_script="$scratch/blockers.sh"
+extract_step "Check blockers" > "$blockers_script"
+[ -s "$blockers_script" ] || fail "extracted an empty run: block for the \"Check blockers\" step; check its name or indentation in $workflow"
+grep -q 'dependencies/blocked_by' "$blockers_script" || fail "extracted script doesn't look like the blockers step (no dependencies/blocked_by call); check the extractor against $workflow"
+
+blockers_stub_bin="$scratch/blockers_stub_bin"
+mkdir -p "$blockers_stub_bin"
+cat > "$blockers_stub_bin/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1 $2" != "api $STUB_GH_DEPS_PATH" ]; then
+  echo "stub gh: unexpected call: $*" >&2
+  exit 1
+fi
+[ "${STUB_GH_DEPS_EXIT:-0}" = 0 ] || exit "$STUB_GH_DEPS_EXIT"
+printf '%s' "$STUB_GH_DEPS_BODY"
+STUB
+chmod +x "$blockers_stub_bin/gh"
+
+blockers_output_file="$scratch/blockers-output"
+run_blockers_step() {
+  local body=$1 exit_code=${2:-0}
+  : > "$blockers_output_file"
+  blockers_exit=0
+  blockers_stdout=$(
+    PATH="$blockers_stub_bin:$PATH" \
+    STUB_GH_DEPS_PATH="repos/Eschults/harness/issues/50/dependencies/blocked_by" \
+    STUB_GH_DEPS_BODY="$body" STUB_GH_DEPS_EXIT="$exit_code" \
+    GITHUB_REPOSITORY="Eschults/harness" ISSUE_NUMBER=50 GITHUB_OUTPUT="$blockers_output_file" \
+    bash "$blockers_script" 2>&1
+  ) || blockers_exit=$?
+  blockers_output=$(cat "$blockers_output_file")
+}
+
+run_blockers_step '[]'
+[ "$blockers_exit" -eq 0 ] || fail "expected no blockers to succeed, got exit $blockers_exit: $blockers_stdout"
+[ "$blockers_output" = "blocked=false" ] || fail "expected blocked=false for no blockers, got: $blockers_output"
+echo "✓ the \"Check blockers\" step writes blocked=false when the issue has no blockers"
+
+run_blockers_step '[{"number":12,"state":"closed"}]'
+[ "$blockers_exit" -eq 0 ] || fail "expected a closed-only blocker to succeed, got exit $blockers_exit: $blockers_stdout"
+[ "$blockers_output" = "blocked=false" ] || fail "expected blocked=false when every blocker is closed, got: $blockers_output"
+echo "✓ the \"Check blockers\" step writes blocked=false when every blocker is closed"
+
+run_blockers_step '[{"number":12,"state":"open"},{"number":15,"state":"closed"},{"number":20,"state":"open"}]'
+[ "$blockers_exit" -eq 0 ] || fail "expected a mix of open and closed blockers to succeed, got exit $blockers_exit: $blockers_stdout"
+grep -qxF "blocked=true" <<<"$blockers_output" || fail "expected blocked=true when an open blocker exists, got: $blockers_output"
+grep -qxF "blockers=[12,20]" <<<"$blockers_output" || fail "expected blockers to list only the open ones' numbers, got: $blockers_output"
+echo "✓ the \"Check blockers\" step writes blocked=true and the open blockers' numbers, closed ones left out"
+
+run_blockers_step '' 1
+[ "$blockers_exit" -ne 0 ] || fail "expected a failed dependencies lookup to fail the step rather than guess, got exit 0: $blockers_stdout"
+echo "✓ a failed dependencies lookup fails the \"Check blockers\" step instead of guessing"
+
+# --- the "Report waiting on a blocker" step ---
+waiting_script="$scratch/waiting.sh"
+extract_step "Report waiting on a blocker" > "$waiting_script"
+[ -s "$waiting_script" ] || fail "extracted an empty run: block for the \"Report waiting on a blocker\" step; check its name or indentation in $workflow"
+
+waiting_comment_calls="$scratch/waiting-comment-calls"
+waiting_stub_bin="$scratch/waiting_stub_bin"
+mkdir -p "$waiting_stub_bin"
+cat > "$waiting_stub_bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "issue comment")
+    issue=$3
+    shift 3
+    printf '%s %s\n' "$issue" "$*" >> "$STUB_GH_COMMENT_CALLS"
+    ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$waiting_stub_bin/gh"
+
+waiting_output=$(
+  PATH="$waiting_stub_bin:$PATH" STUB_GH_COMMENT_CALLS="$waiting_comment_calls" \
+    ISSUE_NUMBER=50 GITHUB_REPOSITORY="Eschults/harness" BLOCKERS='[12,20]' \
+    bash "$waiting_script" 2>&1
+) || fail "expected the \"Report waiting on a blocker\" step to succeed, got: $waiting_output"
+waiting_comments=$([ -f "$waiting_comment_calls" ] && cat "$waiting_comment_calls" || echo "")
+grep -qF "50" <<<"$waiting_comments" || fail "expected the waiting step to comment on issue 50, got: $waiting_comments"
+grep -qF "#12, #20" <<<"$waiting_comments" || fail "expected the comment to name both open blockers, got: $waiting_comments"
+grep -qF "Remove and re-add the claude label" <<<"$waiting_comments" || fail "expected the comment to say how to retry, got: $waiting_comments"
+echo "✓ the \"Report waiting on a blocker\" step comments the open blockers' numbers and how to retry"
 
 # --- the "Report the harness is paused" step ---
 paused_script="$scratch/paused.sh"

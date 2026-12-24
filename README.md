@@ -107,6 +107,7 @@ Three optional sections in your `CLAUDE.md` make runs better; see [This repo's a
 
 ## What a run does
 
+- **Waits its turn** when the issue is still blocked by another open one (GitHub's own "blocked by" relationship): no session starts, and a comment names what it's waiting for. Plan a feature as ordered issues, label them all, and each starts once its blocker closes and you re-add the label.
 - **Opens a PR ready for review**, with a description that fits on one screen, embedded screenshots of UI changes, and the docs it affects updated. It ticks the acceptance criteria it met on the issue, and puts the evidence in a comment there.
 - **Or opens a draft PR asking one question** when it can't finish without a human. Answer on the PR and the same session picks up from there. When there is nothing to change, for example because the work already exists, the draft explains why and asks you to close it.
 - **Publishes an explainer page** (a Claude artifact) for behavior changes that aren't low-risk, opening with a plain-language TL;DR and a before/after example, then how the area works today, what the PR changes, and where to start reading the diff. It is laid out for scanning, per Nielsen Norman Group's guidelines. When it can't publish one, it puts a Mermaid diagram in the PR description instead.
