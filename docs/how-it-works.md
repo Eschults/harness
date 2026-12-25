@@ -8,7 +8,7 @@ The harness is mostly prose, versioned in your repo where you can read and diff 
 
 | File | Role |
 | --- | --- |
-| [`.github/workflows/claude.yml`](../.github/workflows/claude.yml) | On a `claude` label, asks the routine to start a session, unless the issue is still blocked by another open one. No Claude runs here. |
+| [`.github/workflows/claude.yml`](../.github/workflows/claude.yml) | On a `claude` label, asks the routine to start a session, unless the issue is still blocked by another open one. Also watches every push to the default branch, and asks the routine to resolve the conflict on any open, ready-for-review `claude/` pull request it leaves behind. No Claude runs here. |
 | [`.claude/prompts/issue-to-pr.md`](../.claude/prompts/issue-to-pr.md) | The procedure for implementing an issue. |
 | [`.claude/prompts/next-to-build.md`](../.claude/prompts/next-to-build.md) | The procedure for choosing and filing the next issue. |
 | [`.claude/harness-rules.md`](../.claude/harness-rules.md) | The rules every autonomous run follows. |
@@ -47,6 +47,7 @@ GitHub reads `CODEOWNERS` by path, not by label, so keep it lined up with the pa
 ### Runs
 
 - **A green workflow run means "session started"**, not "PR opened". The workflow comments the session URL on the issue, or the reason it could not start one.
+- **A merge that leaves another `claude/` pull request in conflict gets its own session**, no label needed: the workflow fires it on the pull request, which comments the session URL there. It skips a draft, a fork's pull request, one on a branch outside `claude/`, and one already watched by PR Steward (label `claude-pr-steward-watching`), and while paused it comments how to retry after `harness resume` instead of starting one.
 - **Order a multi-issue feature with GitHub's own "blocked by" relationship**, set from the issue page's sidebar. Label every issue at once; one still blocked by an open issue gets a comment instead of a session. Nothing watches for the blocker to close yet, so once it does, remove and re-add the `claude` label on the issue it was blocking.
 - **Each run draws down subscription usage**, and API fires are rate-limited per hour ([limits](https://code.claude.com/docs/en/routines#usage-and-limits)). Branches, PRs, comments and labels appear as the GitHub user linked to your Claude account; commits appear as Claude.
 - **Add a `REVIEW.md` at your repo root to steer the self-review.** `/code-review` and `/security-review` don't read it on their own, so the Review step reads it when present and feeds it to both passes. For example: `Treat any change under migrations/ as Important` or `Skip nits in generated code under src/gen/`.

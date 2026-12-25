@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Functional test for the "Fire the routine" step in .github/workflows/claude.yml.
-# Extracts that step's run: block out of the real workflow file and executes
-# it with a stubbed curl on PATH, so the four branches that matter (empty
-# id/token, HTTP >= 300, 2xx with no session URL, the happy path) are
-# exercised without a network call or a real routine token. No model calls.
+# Functional test for .github/workflows/claude.yml's steps: the issue-labeled
+# "Fire the routine" path, and the push-triggered conflict-resolution path
+# (listing claude/ pull requests, checking mergeable state, and firing or
+# commenting on a conflict). Extracts each step's run: block out of the real
+# workflow file and executes it with a stubbed curl/gh on PATH, so the
+# branches that matter are exercised without a network call or a real
+# routine token. No model calls.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -301,5 +303,352 @@ grep -qF "$HARNESS_PAUSED_MESSAGE" <<<"$paused_comments" ||
   fail "expected the paused comment to say exactly bin/harness-cli's HARNESS_PAUSED_MESSAGE ('$HARNESS_PAUSED_MESSAGE'), got: $paused_comments"
 echo "✓ the \"Report the harness is paused\" step comments the exact message bin/harness-cli uses"
 
+# --- the push trigger and resolve-conflict job gates ---
+grep -qxF "    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" "$workflow" ||
+  fail "expected \"list-conflicted-prs\" to run only on a push to the default branch; check its if: in $workflow"
+grep -qxF "    if: needs.list-conflicted-prs.outputs.prs != '[]'" "$workflow" ||
+  fail "expected \"resolve-conflict\" to skip rather than matrix over an empty list; check its if: in $workflow"
+grep -qxF "      group: claude-conflict-\${{ matrix.pr }}" "$workflow" ||
+  fail "expected \"resolve-conflict\" to serialize same-PR runs with a per-PR concurrency group; check it in $workflow"
+grep -qxF "        if: vars.HARNESS_PAUSED == 'true' && steps.check.outputs.conflict == 'true' && steps.check.outputs.pending != 'true'" "$workflow" ||
+  fail "expected the PR paused step to skip a conflict already handled by a prior run (pending); check its if: in $workflow"
+grep -qxF "        if: vars.HARNESS_PAUSED != 'true' && steps.check.outputs.conflict == 'true' && steps.check.outputs.pending != 'true'" "$workflow" ||
+  fail "expected the conflict fire step to skip a conflict already handled by a prior run (pending); check its if: in $workflow"
+echo "✓ the conflict jobs run only on a default-branch push, skip an empty matrix, serialize per PR, and skip an already-pending conflict"
+
+# --- the "List claude/ pull requests to check" step ---
+list_script="$scratch/list.sh"
+extract_step "List claude/ pull requests to check" > "$list_script"
+[ -s "$list_script" ] || fail "extracted an empty run: block for the \"List claude/ pull requests to check\" step; check its name or indentation in $workflow"
+grep -q 'claude-pr-steward-watching' "$list_script" || fail "extracted script doesn't look like the list step (no claude-pr-steward-watching filter); check the extractor against $workflow"
+
+list_stub_bin="$scratch/list_stub_bin"
+mkdir -p "$list_stub_bin"
+cat > "$list_stub_bin/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1 $2" != "api $STUB_GH_PULLS_PATH" ]; then
+  echo "stub gh: unexpected call: $*" >&2
+  exit 1
+fi
+printf '%s' "$STUB_GH_PULLS_BODY"
+STUB
+chmod +x "$list_stub_bin/gh"
+
+# A pull request object with just the fields the step's jq filter reads.
+pr_json() {
+  jq -n --argjson number "$1" --argjson draft "$2" --arg ref "$3" --arg repo "$4" --arg labels "$5" '
+    {number: $number, draft: $draft,
+     head: {ref: $ref, repo: (if $repo == "" then null else {full_name: $repo} end)},
+     labels: ($labels | split(",") | map(select(length > 0) | {name: .}))}
+  '
+}
+
+list_output_file="$scratch/list-output"
+run_list_step() {
+  local body=$1
+  : > "$list_output_file"
+  list_exit=0
+  list_stdout=$(
+    PATH="$list_stub_bin:$PATH" \
+    STUB_GH_PULLS_PATH="repos/Eschults/harness/pulls?state=open&per_page=100" STUB_GH_PULLS_BODY="$body" \
+    GITHUB_REPOSITORY="Eschults/harness" GITHUB_OUTPUT="$list_output_file" \
+    bash "$list_script" 2>&1
+  ) || list_exit=$?
+  list_output=$(cat "$list_output_file")
+}
+
+ready_pr=$(pr_json 10 false "claude/foo" "Eschults/harness" "")
+draft_pr=$(pr_json 11 true "claude/bar" "Eschults/harness" "")
+non_claude_pr=$(pr_json 12 false "fix/bar" "Eschults/harness" "")
+fork_pr=$(pr_json 13 false "claude/fork" "someone-else/harness" "")
+watched_pr=$(pr_json 14 false "claude/watched" "Eschults/harness" "claude-pr-steward-watching")
+
+run_list_step "$(jq -s '.' <(echo "$ready_pr") <(echo "$draft_pr") <(echo "$non_claude_pr") <(echo "$fork_pr") <(echo "$watched_pr"))"
+[ "$list_exit" -eq 0 ] || fail "expected the list step to succeed, got exit $list_exit: $list_stdout"
+[ "$list_output" = "prs=[10]" ] || fail "expected only the ready, same-repo claude/ PR not watched by PR Steward, got: $list_output"
+echo "✓ the \"List claude/ pull requests to check\" step drops drafts, non-claude/ branches, forks, and PR-Steward-watched PRs"
+
+run_list_step '[]'
+[ "$list_exit" -eq 0 ] || fail "expected the list step to succeed on no open PRs, got exit $list_exit: $list_stdout"
+[ "$list_output" = "prs=[]" ] || fail "expected prs=[] when there are no open PRs, got: $list_output"
+echo "✓ the \"List claude/ pull requests to check\" step writes prs=[] when there is nothing to check"
+
+# --- the "Check mergeable state" step ---
+check_script="$scratch/check.sh"
+extract_step "Check mergeable state" > "$check_script"
+[ -s "$check_script" ] || fail "extracted an empty run: block for the \"Check mergeable state\" step; check its name or indentation in $workflow"
+grep -q 'claude-conflict-session-started' "$check_script" || fail "extracted script doesn't look like the check step (no claude-conflict-session-started lookup); check the extractor against $workflow"
+
+check_stub_bin="$scratch/check_stub_bin"
+mkdir -p "$check_stub_bin"
+printf '#!/usr/bin/env bash\ntrue\n' > "$check_stub_bin/sleep"
+chmod +x "$check_stub_bin/sleep"
+cat > "$check_stub_bin/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1 $2" = "api $STUB_GH_PR_PATH" ]; then
+  echo call >> "$STUB_GH_PR_CALLS"
+  n=$(wc -l < "$STUB_GH_PR_CALLS")
+  len=$(jq 'length' <<<"$STUB_GH_PR_BODIES")
+  idx=$((n <= len ? n - 1 : len - 1))
+  jq -c ".[$idx]" <<<"$STUB_GH_PR_BODIES"
+elif [ "$1 $2 $3" = "api -X DELETE" ]; then
+  printf '%s\n' "$4" >> "$STUB_GH_DELETE_CALLS"
+else
+  echo "stub gh: unexpected call: $*" >&2
+  exit 1
+fi
+STUB
+chmod +x "$check_stub_bin/gh"
+
+# A pulls/{number} response with just the fields the step's jq filter reads.
+pr_body() {
+  jq -n --argjson mergeable "$1" --arg labels "$2" --arg url "$3" '
+    {mergeable: $mergeable, html_url: $url, labels: ($labels | split(",") | map(select(length > 0) | {name: .}))}
+  '
+}
+
+check_pr_calls="$scratch/check-pr-calls"
+check_delete_calls="$scratch/check-delete-calls"
+check_output_file="$scratch/check-output"
+run_check_step() {
+  local bodies=$1
+  rm -f "$check_pr_calls" "$check_delete_calls"
+  : > "$check_output_file"
+  check_exit=0
+  check_stdout=$(
+    PATH="$check_stub_bin:$PATH" \
+    STUB_GH_PR_PATH="repos/Eschults/harness/pulls/42" STUB_GH_PR_BODIES="$bodies" \
+    STUB_GH_PR_CALLS="$check_pr_calls" STUB_GH_DELETE_CALLS="$check_delete_calls" \
+    PR_NUMBER=42 GITHUB_REPOSITORY="Eschults/harness" GITHUB_OUTPUT="$check_output_file" \
+    bash "$check_script" 2>&1
+  ) || check_exit=$?
+  check_output=$(cat "$check_output_file")
+  check_calls=$([ -f "$check_pr_calls" ] && wc -l < "$check_pr_calls" || echo 0)
+  check_deletes=$([ -f "$check_delete_calls" ] && cat "$check_delete_calls" || echo "")
+}
+
+pr_url="https://github.com/Eschults/harness/pull/42"
+mergeable_clean=$(pr_body true "" "$pr_url")
+mergeable_pending=$(pr_body true "claude-conflict-session-started" "$pr_url")
+conflict_clean=$(pr_body false "" "$pr_url")
+conflict_pending=$(pr_body false "claude-conflict-session-started" "$pr_url")
+unknown=$(pr_body null "" "$pr_url")
+
+run_check_step "[$mergeable_clean]"
+[ "$check_exit" -eq 0 ] || fail "expected a mergeable PR to succeed, got exit $check_exit: $check_stdout"
+grep -qxF "conflict=false" <<<"$check_output" || fail "expected conflict=false for a mergeable PR, got: $check_output"
+grep -qxF "url=$pr_url" <<<"$check_output" || fail "expected the PR's url in the output, got: $check_output"
+[ -z "$check_deletes" ] || fail "expected no label delete call with no stale label, got: $check_deletes"
+echo "✓ a mergeable PR with no stale label writes conflict=false and removes no label"
+
+run_check_step "[$mergeable_pending]"
+[ "$check_exit" -eq 0 ] || fail "expected a mergeable PR with a stale label to succeed, got exit $check_exit: $check_stdout"
+grep -qxF "conflict=false" <<<"$check_output" || fail "expected conflict=false once mergeable again, got: $check_output"
+grep -qF "claude-conflict-session-started" <<<"$check_deletes" || fail "expected the stale label to be removed once mergeable again, got: $check_deletes"
+echo "✓ a mergeable PR with a stale claude-conflict-session-started label removes it"
+
+run_check_step "[$conflict_clean]"
+[ "$check_exit" -eq 0 ] || fail "expected a conflicting PR to succeed, got exit $check_exit: $check_stdout"
+grep -qxF "conflict=true" <<<"$check_output" || fail "expected conflict=true for a conflicting PR, got: $check_output"
+grep -qxF "pending=false" <<<"$check_output" || fail "expected pending=false with no prior session, got: $check_output"
+echo "✓ a conflicting PR with no prior session writes conflict=true and pending=false"
+
+run_check_step "[$conflict_pending]"
+[ "$check_exit" -eq 0 ] || fail "expected an already-handled conflicting PR to succeed, got exit $check_exit: $check_stdout"
+grep -qxF "pending=true" <<<"$check_output" || fail "expected pending=true once a session already started, got: $check_output"
+echo "✓ a conflicting PR already carrying the session-started label writes pending=true"
+
+run_check_step "[$unknown, $unknown, $mergeable_clean]"
+[ "$check_exit" -eq 0 ] || fail "expected mergeable to resolve after retrying, got exit $check_exit: $check_stdout"
+[ "$check_calls" -eq 3 ] || fail "expected the step to stop retrying once mergeable stopped being null, got $check_calls call(s)"
+grep -qxF "conflict=false" <<<"$check_output" || fail "expected conflict=false once mergeable resolved, got: $check_output"
+echo "✓ the step retries while mergeable is still null, and stops once it resolves"
+
+run_check_step "[$unknown]"
+[ "$check_exit" -eq 0 ] || fail "expected a still-unknown mergeable state to succeed without guessing, got exit $check_exit: $check_stdout"
+[ "$check_calls" -eq 5 ] || fail "expected exactly 5 attempts before giving up, got $check_calls"
+grep -qxF "conflict=unknown" <<<"$check_output" || fail "expected conflict=unknown rather than a guess, got: $check_output"
+echo "✓ a mergeable state still unknown after 5 attempts writes conflict=unknown instead of guessing"
+
+# --- the "Report the harness is paused on the pull request" step ---
+pr_paused_script="$scratch/pr-paused.sh"
+extract_step "Report the harness is paused on the pull request" > "$pr_paused_script"
+[ -s "$pr_paused_script" ] || fail "extracted an empty run: block for the pull request's \"Report the harness is paused\" step; check its name or indentation in $workflow"
+grep -q 'per_page=100' "$pr_paused_script" || fail "extracted script doesn't look like the PR paused step (no comment dedup lookup); check the extractor against $workflow"
+
+pr_paused_stub_bin="$scratch/pr-paused-stub-bin"
+mkdir -p "$pr_paused_stub_bin"
+cat > "$pr_paused_stub_bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "api $STUB_GH_COMMENTS_PATH")
+    printf '%s' "$STUB_GH_COMMENTS_BODY"
+    ;;
+  "issue comment")
+    pr=$3
+    shift 3
+    printf '%s %s\n' "$pr" "$*" >> "$STUB_GH_COMMENT_CALLS"
+    ;;
+  *)
+    echo "stub gh: unexpected call: $*" >&2
+    exit 1
+    ;;
+esac
+STUB
+chmod +x "$pr_paused_stub_bin/gh"
+
+pr_paused_calls="$scratch/pr-paused-calls"
+run_pr_paused_step() {
+  local comments_body=$1
+  rm -f "$pr_paused_calls"
+  pr_paused_exit=0
+  pr_paused_stdout=$(
+    PATH="$pr_paused_stub_bin:$PATH" \
+    STUB_GH_COMMENTS_PATH="repos/Eschults/harness/issues/42/comments?per_page=100" STUB_GH_COMMENTS_BODY="$comments_body" \
+    STUB_GH_COMMENT_CALLS="$pr_paused_calls" \
+    PR_NUMBER=42 GITHUB_REPOSITORY="Eschults/harness" \
+    bash "$pr_paused_script" 2>&1
+  ) || pr_paused_exit=$?
+  pr_paused_comments=$([ -f "$pr_paused_calls" ] && cat "$pr_paused_calls" || echo "")
+}
+
+run_pr_paused_step '[]'
+[ "$pr_paused_exit" -eq 0 ] || fail "expected the PR paused step to succeed, got: $pr_paused_stdout"
+grep -qF "42" <<<"$pr_paused_comments" || fail "expected a comment on pull request 42, got: $pr_paused_comments"
+grep -qF "run harness resume" <<<"$pr_paused_comments" || fail "expected the comment to say how to resolve it after harness resume, got: $pr_paused_comments"
+echo "✓ a conflict found while paused gets one comment saying how to resolve it after harness resume"
+
+existing_body=$(sed -n 's/^ *body="\(.*\)"$/\1/p' "$pr_paused_script" | head -1)
+[ -n "$existing_body" ] || fail "could not read the paused message back out of the extracted step; check its body= line in $workflow"
+run_pr_paused_step "$(jq -n --arg body "$existing_body" '[{body: $body}]')"
+[ "$pr_paused_exit" -eq 0 ] || fail "expected a second check while still paused to succeed, got: $pr_paused_stdout"
+[ -z "$pr_paused_comments" ] || fail "expected no second comment once the paused message is already there, got: $pr_paused_comments"
+echo "✓ a conflict already commented as paused gets no second comment on a later push"
+
+# --- the "Fire the routine for this conflict" step ---
+pr_fire_script="$scratch/pr-fire.sh"
+extract_step "Fire the routine for this conflict" > "$pr_fire_script"
+[ -s "$pr_fire_script" ] || fail "extracted an empty run: block for the \"Fire the routine for this conflict\" step; check its name or indentation in $workflow"
+grep -q 'session-url=' "$pr_fire_script" || fail "extracted script doesn't look like the conflict fire step (no session-url write); check the extractor against $workflow"
+
+pr_fire_stub_bin="$scratch/pr-fire-stub-bin"
+mkdir -p "$pr_fire_stub_bin"
+pr_fire_calls="$scratch/pr-fire-calls"
+cat > "$pr_fire_stub_bin/curl" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$STUB_CURL_REQUEST"
+out=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  [ "${args[i]}" = "-o" ] && out="${args[i + 1]}"
+done
+[ -n "$out" ] && printf '%s' "$STUB_CURL_BODY" > "$out"
+printf '%s' "$STUB_CURL_STATUS"
+STUB
+chmod +x "$pr_fire_stub_bin/curl"
+cat > "$pr_fire_stub_bin/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STUB_GH_CALLS"
+STUB
+chmod +x "$pr_fire_stub_bin/gh"
+
+pr_fire_request="$scratch/pr-fire-request"
+pr_fire_output_file="$scratch/pr-fire-output"
+run_pr_fire_step() {
+  local status=$1 body=$2
+  rm -f "$pr_fire_calls" "$pr_fire_request"
+  : > "$pr_fire_output_file"
+  pr_fire_exit=0
+  pr_fire_stdout=$(
+    PATH="$pr_fire_stub_bin:$PATH" \
+    STUB_CURL_STATUS="$status" STUB_CURL_BODY="$body" STUB_CURL_REQUEST="$pr_fire_request" STUB_GH_CALLS="$pr_fire_calls" \
+    ROUTINE_ID="id" ROUTINE_TOKEN="token" \
+    PR_NUMBER=42 PR_URL="https://github.com/Eschults/harness/pull/42" \
+    GITHUB_REPOSITORY="Eschults/harness" RUNNER_TEMP="$scratch" GITHUB_OUTPUT="$pr_fire_output_file" \
+    bash "$pr_fire_script" 2>&1
+  ) || pr_fire_exit=$?
+  pr_fire_output=$(cat "$pr_fire_output_file")
+  pr_fire_calls_out=$([ -f "$pr_fire_calls" ] && cat "$pr_fire_calls" || echo "")
+  pr_fire_request_out=$([ -f "$pr_fire_request" ] && cat "$pr_fire_request" || echo "")
+}
+
+pr_happy_body='{"claude_code_session_url":"https://claude.ai/code/session_test123"}'
+run_pr_fire_step 200 "$pr_happy_body"
+[ "$pr_fire_exit" -eq 0 ] || fail "expected a 200 response with a session URL to succeed, got exit $pr_fire_exit: $pr_fire_stdout"
+[ "$pr_fire_output" = "session-url=https://claude.ai/code/session_test123" ] || fail "expected \$GITHUB_OUTPUT to read session-url=<url>, got: $pr_fire_output"
+grep -qF "Pull Request: #42" <<<"$pr_fire_request_out" || fail "expected the payload to name the pull request, not an issue, got: $pr_fire_request_out"
+grep -qF "claude-conflict-session-started" <<<"$pr_fire_calls_out" || fail "expected the session-started label to be created and added, got: $pr_fire_calls_out"
+echo "✓ a successful fire names the pull request in the payload and labels it claude-conflict-session-started"
+
+run_pr_fire_step 404 "$pr_happy_body"
+[ "$pr_fire_exit" -ne 0 ] || fail "expected an HTTP 404 response to fail the step, but it exited 0"
+[ -z "$pr_fire_calls_out" ] || fail "expected no label call when the fire itself failed, got: $pr_fire_calls_out"
+echo "✓ a failed fire adds no label"
+
+# --- the "Link the session on the pull request" step ---
+pr_link_script="$scratch/pr-link.sh"
+extract_step "Link the session on the pull request" > "$pr_link_script"
+[ -s "$pr_link_script" ] || fail "extracted an empty run: block for the \"Link the session on the pull request\" step; check its name or indentation in $workflow"
+
+pr_link_stub_bin="$scratch/pr-link-stub-bin"
+mkdir -p "$pr_link_stub_bin"
+pr_link_calls="$scratch/pr-link-calls"
+cat > "$pr_link_stub_bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "issue comment")
+    pr=$3
+    shift 3
+    printf '%s %s\n' "$pr" "$*" >> "$STUB_GH_COMMENT_CALLS"
+    ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$pr_link_stub_bin/gh"
+
+pr_link_output=$(
+  PATH="$pr_link_stub_bin:$PATH" STUB_GH_COMMENT_CALLS="$pr_link_calls" \
+    PR_NUMBER=42 GITHUB_REPOSITORY="Eschults/harness" SESSION_URL="https://claude.ai/code/session_test123" \
+    bash "$pr_link_script" 2>&1
+) || fail "expected the \"Link the session on the pull request\" step to succeed, got: $pr_link_output"
+pr_link_comments=$([ -f "$pr_link_calls" ] && cat "$pr_link_calls" || echo "")
+grep -qF "42" <<<"$pr_link_comments" || fail "expected a comment on pull request 42, got: $pr_link_comments"
+grep -qF "https://claude.ai/code/session_test123" <<<"$pr_link_comments" || fail "expected the comment to link the session, got: $pr_link_comments"
+echo "✓ the \"Link the session on the pull request\" step comments the session URL on the pull request"
+
+# --- the "Report the failure on the pull request" step ---
+grep -qxF "        if: failure() && (steps.check.outcome == 'failure' || steps.fire.outcome == 'failure')" "$workflow" ||
+  fail "expected \"Report the failure on the pull request\" to catch a failed check or fire step; check its if: in $workflow"
+
+pr_failure_script="$scratch/pr-failure.sh"
+extract_step "Report the failure on the pull request" > "$pr_failure_script"
+[ -s "$pr_failure_script" ] || fail "extracted an empty run: block for the \"Report the failure on the pull request\" step; check its name or indentation in $workflow"
+
+pr_failure_stub_bin="$scratch/pr-failure-stub-bin"
+mkdir -p "$pr_failure_stub_bin"
+pr_failure_calls="$scratch/pr-failure-calls"
+cat > "$pr_failure_stub_bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "issue comment")
+    pr=$3
+    shift 3
+    printf '%s %s\n' "$pr" "$*" >> "$STUB_GH_COMMENT_CALLS"
+    ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$pr_failure_stub_bin/gh"
+
+pr_failure_output=$(
+  PATH="$pr_failure_stub_bin:$PATH" STUB_GH_COMMENT_CALLS="$pr_failure_calls" \
+    PR_NUMBER=42 GITHUB_REPOSITORY="Eschults/harness" RUN_URL="https://github.com/Eschults/harness/actions/runs/1" \
+    bash "$pr_failure_script" 2>&1
+) || fail "expected the \"Report the failure on the pull request\" step to succeed, got: $pr_failure_output"
+pr_failure_comments=$([ -f "$pr_failure_calls" ] && cat "$pr_failure_calls" || echo "")
+grep -qF "42" <<<"$pr_failure_comments" || fail "expected a comment on pull request 42, got: $pr_failure_comments"
+grep -qF "actions/runs/1" <<<"$pr_failure_comments" || fail "expected the comment to link the failed run, got: $pr_failure_comments"
+echo "✓ the \"Report the failure on the pull request\" step comments the failed run's link"
+
 echo
-echo "claude.yml fire step: all passed"
+echo "claude.yml workflow check: all passed"
