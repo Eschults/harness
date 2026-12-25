@@ -304,6 +304,11 @@ grep -qF "$HARNESS_PAUSED_MESSAGE" <<<"$paused_comments" ||
 echo "✓ the \"Report the harness is paused\" step comments the exact message bin/harness-cli uses"
 
 # --- the push trigger and resolve-conflict job gates ---
+# github.event.issue.number is unset on a push event; a bare claude-issue-${{
+# }} group would resolve to the same empty string for every push on every
+# branch, serializing them against each other repo-wide.
+grep -qxF "  group: \${{ github.event_name == 'push' && format('claude-push-{0}', github.sha) || format('claude-issue-{0}', github.event.issue.number) }}" "$workflow" ||
+  fail "expected the workflow's top-level concurrency group to key a push event on its SHA, not on the unset issue number; check it in $workflow"
 grep -qxF "    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" "$workflow" ||
   fail "expected \"list-conflicted-prs\" to run only on a push to the default branch; check its if: in $workflow"
 grep -qxF "    if: needs.list-conflicted-prs.outputs.prs != '[]'" "$workflow" ||

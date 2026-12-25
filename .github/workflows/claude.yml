@@ -19,7 +19,10 @@ on:
   push:
 
 concurrency:
-  group: claude-issue-${{ github.event.issue.number }}
+  # github.event.issue.number is unset on a push event, so a bare
+  # claude-issue-${{ }} would resolve to the same empty group for every
+  # push to every branch, serializing them against each other repo-wide.
+  group: ${{ github.event_name == 'push' && format('claude-push-{0}', github.sha) || format('claude-issue-{0}', github.event.issue.number) }}
   cancel-in-progress: false
 
 jobs:
@@ -148,9 +151,7 @@ jobs:
             "Remove and re-apply the \`claude\` label to retry.")
           gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
 
-  # A push to any other branch (a claude/ branch's own commits included) is
-  # cheap to evaluate and skipped below; only a push to the default branch
-  # can leave another PR in conflict with it.
+  # Only a push to the default branch can leave another PR in conflict with it.
   list-conflicted-prs:
     if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
@@ -158,8 +159,7 @@ jobs:
     outputs:
       prs: ${{ steps.list.outputs.prs }}
     steps:
-      # Candidates only: ready for review, on a claude/ branch of this repo
-      # (never a fork), and not already watched by PR Steward.
+      # Candidates only: ready for review, on this repo's own claude/ branch, not watched by PR Steward.
       - name: List claude/ pull requests to check
         id: list
         env:
@@ -185,8 +185,7 @@ jobs:
       fail-fast: false
       matrix:
         pr: ${{ fromJson(needs.list-conflicted-prs.outputs.prs) }}
-    # Serializes same-PR runs from merges landing close together, so the
-    # second one sees the first's claude-conflict-session-started label.
+    # Serializes same-PR runs so the second sees the first's session-started label.
     concurrency:
       group: claude-conflict-${{ matrix.pr }}
       cancel-in-progress: false
@@ -196,8 +195,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      # GitHub computes mergeable in the background; a short poll covers the
-      # common case of it still being null right after this push.
+      # GitHub computes mergeable in the background; retry briefly while it's still null.
       - name: Check mergeable state
         id: check
         env:
@@ -238,8 +236,7 @@ jobs:
           already=$(jq --arg body "$body" '[.[] | select(.body == $body)] | length > 0' <<<"$comments")
           [ "$already" = "true" ] || gh issue comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
 
-      # The payload names a pull request instead of an issue; issue-to-pr.md
-      # dispatches on that shape to the conflict-resolution procedure.
+      # Names a pull request, not an issue; issue-to-pr.md dispatches on that shape.
       - name: Fire the routine for this conflict
         id: fire
         if: vars.HARNESS_PAUSED != 'true' && steps.check.outputs.conflict == 'true' && steps.check.outputs.pending != 'true'
