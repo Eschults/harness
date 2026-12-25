@@ -1,21 +1,28 @@
-# Turns "issue labeled claude" into a Claude Code cloud session.
+# Turns "issue labeled claude" into a Claude Code cloud session, and does
+# the same when a merge to the default branch leaves an open claude/ pull
+# request in conflict with it.
 #
 # Routine GitHub triggers only fire on pull_request and release events, so
-# a routine cannot subscribe to issue events itself. This workflow is the
-# adapter: it POSTs to the routine's API trigger, which a plain GitHub
-# webhook cannot do because webhooks cannot send an Authorization header.
+# a routine cannot subscribe to issue or push events itself. This workflow
+# is the adapter: it POSTs to the routine's API trigger, which a plain
+# GitHub webhook cannot do because webhooks cannot send an Authorization
+# header.
 #
 # No Claude runs here. The session runs on Anthropic's infrastructure,
-# clones the repo, and opens the PR. This job rings the doorbell.
+# clones the repo, and opens or updates the PR. This job rings the doorbell.
 
 name: Claude
 
 on:
   issues:
     types: [labeled]
+  push:
 
 concurrency:
-  group: claude-issue-${{ github.event.issue.number }}
+  # github.event.issue.number is unset on a push event, so a bare
+  # claude-issue-${{ }} would resolve to the same empty group for every
+  # push to every branch, serializing them against each other repo-wide.
+  group: ${{ github.event_name == 'push' && format('claude-push-{0}', github.sha) || format('claude-issue-{0}', github.event.issue.number) }}
   cancel-in-progress: false
 
 jobs:
@@ -143,3 +150,161 @@ jobs:
             "Failed to start a Claude Code session. Nothing is working on this issue. Details: $RUN_URL" \
             "Remove and re-apply the \`claude\` label to retry.")
           gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+  # Only a push to the default branch can leave another PR in conflict with it.
+  list-conflicted-prs:
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      prs: ${{ steps.list.outputs.prs }}
+    steps:
+      # Candidates only: ready for review, on this repo's own claude/ branch, not watched by PR Steward.
+      - name: List claude/ pull requests to check
+        id: list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          open_prs=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100")
+          prs=$(jq -c --arg repo "$GITHUB_REPOSITORY" '
+            [.[] | select(
+              .draft == false and
+              (.head.ref | startswith("claude/")) and
+              ((.head.repo.full_name // "") == $repo) and
+              ([.labels[].name] | index("claude-pr-steward-watching") | not)
+            ) | .number]
+          ' <<<"$open_prs")
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+
+  resolve-conflict:
+    needs: list-conflicted-prs
+    # fromJson() on an empty matrix array errors the job, so skip rather than feed it one.
+    if: needs.list-conflicted-prs.outputs.prs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJson(needs.list-conflicted-prs.outputs.prs) }}
+    # Serializes same-PR runs so the second sees the first's session-started label.
+    concurrency:
+      group: claude-conflict-${{ matrix.pr }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      # GitHub computes mergeable in the background; retry briefly while it's still null.
+      - name: Check mergeable state
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ matrix.pr }}
+        run: |
+          set -euo pipefail
+          for _ in 1 2 3 4 5; do
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+            mergeable=$(jq -r '.mergeable' <<<"$pr")
+            [ "$mergeable" = "null" ] || break
+            sleep 3
+          done
+          echo "url=$(jq -r '.html_url' <<<"$pr")" >> "$GITHUB_OUTPUT"
+          pending=$(jq '[.labels[].name] | index("claude-conflict-session-started") != null' <<<"$pr")
+          if [ "$mergeable" = "true" ]; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+            if [ "$pending" = "true" ]; then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels/claude-conflict-session-started" >/dev/null 2>&1 || true
+            fi
+          elif [ "$mergeable" = "false" ]; then
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          else
+            echo "conflict=unknown" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Dedups on the comment's exact text, since a pause can outlast several pushes.
+      - name: Report the harness is paused on the pull request
+        if: vars.HARNESS_PAUSED == 'true' && steps.check.outputs.conflict == 'true' && steps.check.outputs.pending != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ matrix.pr }}
+        run: |
+          set -euo pipefail
+          body="The harness is paused (HARNESS_PAUSED=true); this pull request has a merge conflict with the default branch that stays unresolved until you run harness resume, then push to the default branch again (or re-run this workflow by hand) to retry."
+          comments=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100")
+          already=$(jq --arg body "$body" '[.[] | select(.body == $body)] | length > 0' <<<"$comments")
+          [ "$already" = "true" ] || gh issue comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+      # Names a pull request, not an issue; issue-to-pr.md dispatches on that shape.
+      - name: Fire the routine for this conflict
+        id: fire
+        if: vars.HARNESS_PAUSED != 'true' && steps.check.outputs.conflict == 'true' && steps.check.outputs.pending != 'true'
+        env:
+          ROUTINE_ID: ${{ vars.CLAUDE_ROUTINE_ID }}
+          ROUTINE_TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN }}
+          PR_NUMBER: ${{ matrix.pr }}
+          PR_URL: ${{ steps.check.outputs.url }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${ROUTINE_ID:-}" ] || [ -z "${ROUTINE_TOKEN:-}" ]; then
+            echo "::error::CLAUDE_ROUTINE_ID or CLAUDE_ROUTINE_TOKEN is empty. See README.md."
+            exit 1
+          fi
+
+          text=$(printf 'Repository: %s\nPull Request: #%s\nURL: %s\nReason: merging to the default branch left this ready-for-review claude/ pull request in conflict with it.\n' \
+            "$GITHUB_REPOSITORY" "$PR_NUMBER" "$PR_URL")
+
+          # No --retry: the POST is not idempotent, a re-send starts a second session.
+          response="$RUNNER_TEMP/fire.json"
+          status=$(curl -sS -o "$response" -w '%{http_code}' --max-time 60 \
+            -X POST "https://api.anthropic.com/v1/claude_code/routines/${ROUTINE_ID}/fire" \
+            -H "Authorization: Bearer ${ROUTINE_TOKEN}" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n --arg text "$text" '{text: $text}')")
+
+          if [ "$status" -ge 300 ]; then
+            echo "::error::Routine fire failed with HTTP $status"
+            jq . "$response" 2>/dev/null || cat "$response"
+            exit 1
+          fi
+
+          session_url=$(jq -r '.claude_code_session_url // empty' "$response")
+
+          if [ -z "$session_url" ]; then
+            echo "::error::Routine fire returned no session URL"
+            cat "$response"
+            exit 1
+          fi
+
+          gh api -X POST "repos/$GITHUB_REPOSITORY/labels" \
+            -f name='claude-conflict-session-started' -f color='5319E7' \
+            -f description='A Claude session is resolving this conflict' >/dev/null 2>&1 || true
+          gh issue edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label claude-conflict-session-started
+
+          echo "session-url=$session_url" >> "$GITHUB_OUTPUT"
+
+      - name: Link the session on the pull request
+        if: steps.fire.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ matrix.pr }}
+          SESSION_URL: ${{ steps.fire.outputs.session-url }}
+        run: |
+          body=$(printf '%s\n' "Main moved and left this pull request in conflict. Claude is resolving it :point_right: $SESSION_URL")
+          gh issue comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+      - name: Report the failure on the pull request
+        if: failure() && (steps.check.outcome == 'failure' || steps.fire.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ matrix.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body=$(printf '%s\n\n%s\n' \
+            "Failed to start a Claude Code session to resolve this conflict. Details: $RUN_URL" \
+            "Push to the default branch again, or re-run this workflow by hand, to retry.")
+          gh issue comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"

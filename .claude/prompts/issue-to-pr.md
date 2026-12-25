@@ -2,6 +2,8 @@
 
 The task for the routine fired by `.github/workflows/claude.yml`. The `<routine-fire-payload>` block names one GitHub issue that someone labeled `claude`.
 
+If the block instead names a Pull Request, this run started on its own because a merge to the default branch left that ready-for-review `claude/` pull request in conflict with it: follow [Resolving an automatic conflict run](#resolving-an-automatic-conflict-run) instead of the rest of this file.
+
 `.claude/harness-rules.md` ("the rules") and `CLAUDE.md` are loaded for you and bind this run. This file is the procedure. Work through it in order; each step names the section below that details it.
 
 1. Read the issue and every comment on it, since a specification often continues there. List its [acceptance criteria](#acceptance-criteria).
@@ -181,3 +183,16 @@ Include, in this order:
 3. **What you left**, each with its reason, naming which ones are blocking.
 4. **The self-review caveat**, one sentence with no heading of its own: the passes ran in a fresh subagent, but this is still a self-review that can judge the diff, not whether it was the right diff to write.
 5. **A link to this session**, in the same form as a draft's handoff.
+
+## Resolving an automatic conflict run
+
+The workflow fires this when a merge to the default branch left an open, ready-for-review `claude/` pull request in conflict with it. The payload names the pull request, not an issue, so there is no acceptance checklist, explainer, or new feature here: only resolving the conflict.
+
+1. Read the pull request's diff, description and comments, and the default branch's commits since the branch diverged, so you understand both sides before touching either.
+2. Merge the default branch into the pull request's branch (`git merge`, never `git rebase`), keeping the intent of both changes. Add commits; never force-push.
+3. Run the repo's full test suite, and fix anything the merge broke, within the pull request's own scope.
+4. Push to the same branch. Never open a second pull request for it.
+5. If the merge changed what the diff touches, re-check and update the risk label per [Risk tiers](../harness-rules.md#risk-tiers).
+6. Comment on the pull request: one line saying the conflict is resolved and the suite passes, with the commit SHA. The pull request's own [review](#review) already covers the diff; this run repeats none of it.
+
+If the two changes contradict each other so that resolving the conflict needs a choice only a human can make, don't guess: convert the pull request to a draft with that one question, and [hand off](#handing-off-a-draft).

@@ -42,7 +42,7 @@ else
 fi
 echo
 
-echo "Running the claude.yml fire step check"
+echo "Running the claude.yml workflow check"
 if ./bin/check-claude-workflow; then
   claude_workflow_failed=0
 else
@@ -122,7 +122,7 @@ fi
 
 failed_suites=()
 [ "$use_round_trip_failed" -eq 0 ] || failed_suites+=("use/uninstall round trip")
-[ "$claude_workflow_failed" -eq 0 ] || failed_suites+=("claude.yml fire step check")
+[ "$claude_workflow_failed" -eq 0 ] || failed_suites+=("claude.yml workflow check")
 [ "$release_failed" -eq 0 ] || failed_suites+=("release round trip")
 [ "$doctor_failed" -eq 0 ] || failed_suites+=("harness-doctor check")
 [ "$issue_failed" -eq 0 ] || failed_suites+=("harness issue check")
