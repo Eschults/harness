@@ -39,8 +39,10 @@ extract_step() {
 }
 
 # --- the marketplace step and job wiring ---
-grep -qxF "        uses: allonsy-studio/actions-pr-auto-update@v3" "$workflow" ||
-  fail "expected \"update-branches\" to use the allonsy-studio/actions-pr-auto-update marketplace action; check it in $workflow"
+grep -qE '^        uses: allonsy-studio/actions-pr-auto-update@[0-9a-f]{40} # v3' "$workflow" ||
+  fail "expected \"update-branches\" to use the allonsy-studio/actions-pr-auto-update marketplace action, pinned to a commit SHA; check it in $workflow"
+grep -qxF "      contents: write" "$workflow" ||
+  fail "expected \"update-branches\" to grant contents: write, which GitHub's update-branch API needs from a GitHub App token on the head repository; check it in $workflow"
 grep -qxF "    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" "$workflow" ||
   fail "expected \"update-branches\" to run only on a push to the default branch; check its if: in $workflow"
 grep -qxF "    needs: update-branches" "$workflow" ||
@@ -290,19 +292,23 @@ chmod +x "$pr_fire_stub_bin/curl"
 cat > "$pr_fire_stub_bin/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_GH_CALLS"
+if [ "$1 $2" = "issue edit" ] && [ "${STUB_GH_LABEL_EXIT:-0}" != 0 ]; then
+  exit "$STUB_GH_LABEL_EXIT"
+fi
 STUB
 chmod +x "$pr_fire_stub_bin/gh"
 
 pr_fire_request="$scratch/pr-fire-request"
 pr_fire_output_file="$scratch/pr-fire-output"
 run_pr_fire_step() {
-  local status=$1 body=$2
+  local status=$1 body=$2 label_exit=${3:-0}
   rm -f "$pr_fire_calls" "$pr_fire_request"
   : > "$pr_fire_output_file"
   pr_fire_exit=0
   pr_fire_stdout=$(
     PATH="$pr_fire_stub_bin:$PATH" \
     STUB_CURL_STATUS="$status" STUB_CURL_BODY="$body" STUB_CURL_REQUEST="$pr_fire_request" STUB_GH_CALLS="$pr_fire_calls" \
+    STUB_GH_LABEL_EXIT="$label_exit" \
     ROUTINE_ID="id" ROUTINE_TOKEN="token" \
     PR_NUMBER=42 PR_URL="https://github.com/Eschults/harness/pull/42" \
     GITHUB_REPOSITORY="Eschults/harness" RUNNER_TEMP="$scratch" GITHUB_OUTPUT="$pr_fire_output_file" \
@@ -320,6 +326,11 @@ run_pr_fire_step 200 "$pr_happy_body"
 grep -qF "Pull Request: #42" <<<"$pr_fire_request_out" || fail "expected the payload to name the pull request, not an issue, got: $pr_fire_request_out"
 grep -qF "claude-conflict-session-started" <<<"$pr_fire_calls_out" || fail "expected the session-started label to be created and added, got: $pr_fire_calls_out"
 echo "✓ a successful fire names the pull request in the payload and labels it claude-conflict-session-started"
+
+run_pr_fire_step 200 "$pr_happy_body" 1
+[ "$pr_fire_exit" -eq 0 ] || fail "expected a fired session to succeed even when labeling it afterward fails, got exit $pr_fire_exit: $pr_fire_stdout"
+[ "$pr_fire_output" = "session-url=https://claude.ai/code/session_test123" ] || fail "expected session-url to still be written when only the label call fails, got: $pr_fire_output"
+echo "✓ the fire step still succeeds and reports the session when only the follow-up label call fails"
 
 run_pr_fire_step 404 "$pr_happy_body"
 [ "$pr_fire_exit" -ne 0 ] || fail "expected an HTTP 404 response to fail the step, but it exited 0"

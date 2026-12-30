@@ -28,11 +28,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
+      # contents: write, not read: GitHub's update-branch API, called on behalf
+      # of a GitHub App token like this one, also needs contents write on the
+      # head repository, or every update 403s and this job (and everything
+      # that needs it) never runs.
+      contents: write
       pull-requests: write
     steps:
       - name: Update open PR branches
-        uses: allonsy-studio/actions-pr-auto-update@v3
+        uses: allonsy-studio/actions-pr-auto-update@308d5fdd8246ae7e2cc53fe3be24cb1e0f2c289c # v3.0.1
         with:
           include_drafts: false
 
@@ -41,6 +45,8 @@ jobs:
     needs: update-branches
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pull-requests: read
     outputs:
       prs: ${{ steps.list.outputs.prs }}
     steps:
@@ -78,7 +84,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: write
-      pull-requests: write
+      pull-requests: read
     steps:
       # GitHub computes mergeable in the background; retry briefly while it's still null.
       - name: Check mergeable state
@@ -165,12 +171,17 @@ jobs:
             exit 1
           fi
 
+          # The session is already running once we have its URL: a failure past
+          # this point must not fail the step (which would wrongly report the
+          # fire itself as failed and skip linking it), only leave the dedup
+          # label missing, which a later run tolerates by firing again.
+          echo "session-url=$session_url" >> "$GITHUB_OUTPUT"
+
           gh api -X POST "repos/$GITHUB_REPOSITORY/labels" \
             -f name='claude-conflict-session-started' -f color='5319E7' \
             -f description='A Claude session is resolving this conflict' >/dev/null 2>&1 || true
-          gh issue edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label claude-conflict-session-started
-
-          echo "session-url=$session_url" >> "$GITHUB_OUTPUT"
+          gh issue edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label claude-conflict-session-started ||
+            echo "::warning::Fired the session but could not label the pull request claude-conflict-session-started; a later push may fire a second session for the same conflict."
 
       - name: Link the session on the pull request
         if: steps.fire.outcome == 'success'
