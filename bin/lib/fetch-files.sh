@@ -2,6 +2,7 @@
 # Legacy: pre-CLI installs' bin/harness-upgrade sources this to pull in a release; keep HARNESS_FILES in sync with bin/harness-cli.
 HARNESS_FILES=(
   ".github/workflows/claude.yml"
+  ".github/workflows/auto-update-prs.yml"
   ".claude/prompts/issue-to-pr.md"
   ".claude/prompts/next-to-build.md"
   ".claude/harness-rules.md"

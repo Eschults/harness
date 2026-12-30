@@ -14,7 +14,7 @@ It runs as a [Claude Code routine](https://code.claude.com/docs/en/routines) on 
 
 ## Setup
 
-Setup is the `harness` CLI, five files, two routines, four labels, and two repo values. You need `bash`, `git`, `gh`, `curl` and `jq` on `PATH`.
+Setup is the `harness` CLI, six files, two routines, four labels, and two repo values. You need `bash`, `git`, `gh`, `curl` and `jq` on `PATH`.
 
 #### 1. Install the harness
 
@@ -30,7 +30,7 @@ Then, from inside your project repo, add the harness at the latest release:
 harness use
 ```
 
-This adds the five files and a one-line `@.claude/harness-rules.md` import to your `CLAUDE.md`. When `gh` is authenticated for your repo, it also creates four labels: `claude` (color `D97757`), `risk:low` (`0E8A16`), `risk:medium` (`FBCA04`) and `risk:high` (`B60205`). Otherwise `harness doctor` prints the commands to create them later by hand. Safe to re-run.
+This adds the six files and a one-line `@.claude/harness-rules.md` import to your `CLAUDE.md`. When `gh` is authenticated for your repo, it also creates four labels: `claude` (color `D97757`), `risk:low` (`0E8A16`), `risk:medium` (`FBCA04`) and `risk:high` (`B60205`). Otherwise `harness doctor` prints the commands to create them later by hand. Safe to re-run.
 
 It pins the release in `.claude/HARNESS_VERSION`, downloads that release's CLI to `~/.local/share/harness/<version>/harness`, and updates the launcher to the latest. The cache folder is shared by all your repos, and the launcher runs whichever version a repo is pinned to. Set `HARNESS_HOME` to move the cache; it otherwise follows `XDG_DATA_HOME` when set.
 
@@ -108,7 +108,7 @@ Three optional sections in your `CLAUDE.md` make runs better; see [This repo's a
 ## What a run does
 
 - **Waits its turn** when the issue is still blocked by another open one (GitHub's own "blocked by" relationship): no session starts, and a comment names what it's waiting for. Plan a feature as ordered issues, label them all, and each starts once its blocker closes and you re-add the label.
-- **Resolves a merge conflict it didn't cause**, without being asked: when merging to the default branch leaves another open, ready-for-review `claude/` pull request in conflict with it, a session starts on its own, merges the default branch in, and pushes, commenting the session URL on that pull request.
+- **Resolves a merge conflict it didn't cause**, without being asked: a push to the default branch first updates open PR branches that merge cleanly, then starts a session on any open, ready-for-review `claude/` pull request still left in conflict, which merges the default branch in and pushes, commenting the session URL on that pull request.
 - **Opens a PR ready for review**, with a description that fits on one screen, embedded screenshots of UI changes, and the docs it affects updated. It ticks the acceptance criteria it met on the issue, and puts the evidence in a comment there.
 - **Or opens a draft PR asking one question** when it can't finish without a human. Answer on the PR and the same session picks up from there. When there is nothing to change, for example because the work already exists, the draft explains why and asks you to close it.
 - **Publishes an explainer page** (a Claude artifact) for behavior changes that aren't low-risk, opening with a plain-language TL;DR and a before/after example, then how the area works today, what the PR changes, and where to start reading the diff. It is laid out for scanning, per Nielsen Norman Group's guidelines. When it can't publish one, it puts a Mermaid diagram in the PR description instead.

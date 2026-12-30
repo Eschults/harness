@@ -13,7 +13,7 @@ fi
 
 echo "Running shellcheck ($(shellcheck --version | grep ^version:))"
 shellcheck_failed=0
-for f in install.sh bin/ci bin/harness bin/harness-cli bin/harness-upgrade bin/release bin/lib/fetch-files.sh bin/lib/version-check.sh bin/lib/check-helpers.sh bin/check-use bin/check-claude-workflow bin/check-release bin/check-doctor bin/check-issue bin/check-pause-resume bin/check-stats bin/check-status bin/check-feedback bin/check-launcher; do
+for f in install.sh bin/ci bin/harness bin/harness-cli bin/harness-upgrade bin/release bin/lib/fetch-files.sh bin/lib/version-check.sh bin/lib/check-helpers.sh bin/check-use bin/check-claude-workflow bin/check-auto-update-prs bin/check-release bin/check-doctor bin/check-issue bin/check-pause-resume bin/check-stats bin/check-status bin/check-feedback bin/check-launcher; do
   if shellcheck_output=$(shellcheck -x "$f" 2>&1); then
     echo "✓ shellcheck: $f"
   else
@@ -42,11 +42,19 @@ else
 fi
 echo
 
-echo "Running the claude.yml workflow check"
+echo "Running the claude.yml fire step check"
 if ./bin/check-claude-workflow; then
   claude_workflow_failed=0
 else
   claude_workflow_failed=1
+fi
+echo
+
+echo "Running the auto-update-prs.yml workflow check"
+if ./bin/check-auto-update-prs; then
+  auto_update_prs_failed=0
+else
+  auto_update_prs_failed=1
 fi
 echo
 
@@ -122,7 +130,8 @@ fi
 
 failed_suites=()
 [ "$use_round_trip_failed" -eq 0 ] || failed_suites+=("use/uninstall round trip")
-[ "$claude_workflow_failed" -eq 0 ] || failed_suites+=("claude.yml workflow check")
+[ "$claude_workflow_failed" -eq 0 ] || failed_suites+=("claude.yml fire step check")
+[ "$auto_update_prs_failed" -eq 0 ] || failed_suites+=("auto-update-prs.yml workflow check")
 [ "$release_failed" -eq 0 ] || failed_suites+=("release round trip")
 [ "$doctor_failed" -eq 0 ] || failed_suites+=("harness-doctor check")
 [ "$issue_failed" -eq 0 ] || failed_suites+=("harness issue check")
