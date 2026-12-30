@@ -11,6 +11,7 @@ HARNESS_README=https://github.com/Eschults/harness
 HARNESS_FEEDBACK_REPO=Eschults/harness
 HARNESS_FILES=(
   ".github/workflows/claude.yml"
+  ".github/workflows/auto-update-prs.yml"
   ".claude/prompts/issue-to-pr.md"
   ".claude/prompts/next-to-build.md"
   ".claude/harness-rules.md"

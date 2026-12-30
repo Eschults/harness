@@ -1099,6 +1099,23 @@ CHECKS = [
         "never write to production, and never put personal data in an issue, a PR, or an explainer." in HARNESS_RULES,
         "harness-rules.md should still keep production data read-only and personal data out of issues, PRs, and explainers",
     ),
+    (
+        "conflict-run-dispatches-on-payload-shape",
+        "If the block instead names a Pull Request" in ISSUE_TO_PR
+        and "[Resolving an automatic conflict run](#resolving-an-automatic-conflict-run)" in ISSUE_TO_PR,
+        "issue-to-pr.md should still dispatch a pull-request-shaped payload to the conflict-resolution procedure, instead of running the issue flow on it",
+    ),
+    (
+        "conflict-run-never-rebases-or-opens-second-pr",
+        "Merge the default branch into the pull request's branch (`git merge`, never `git rebase`), keeping the intent of both changes. Add commits; never force-push." in ISSUE_TO_PR
+        and "Push to the same branch. Never open a second pull request for it." in ISSUE_TO_PR,
+        "issue-to-pr.md should still require merging (never rebasing or force-pushing) and pushing to the same branch, with no second pull request, for an automatic conflict run",
+    ),
+    (
+        "conflict-run-contradiction-is-a-draft-question",
+        "If the two changes contradict each other so that resolving the conflict needs a choice only a human can make, don't guess: convert the pull request to a draft with that one question, and [hand off](#handing-off-a-draft)." in ISSUE_TO_PR,
+        "issue-to-pr.md should still convert an automatic conflict run to a draft with one question when the two changes contradict each other, instead of guessing",
+    ),
 ]
 CHECKS.extend(_link_checks("README.md", README))
 CHECKS.extend(_link_checks(GUARDRAILS_DOC_PATH, GUARDRAILS_DOC))
